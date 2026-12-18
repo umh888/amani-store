@@ -294,6 +294,10 @@ export default function AdminPage() {
     // رقم الدليفري اختياري، وتكلفة الشحن تُعبأ مسبقاً من رسوم التوصيل
     // المسجلة على الطلب إن وُجدت، ويمكن تعديلها أو تركها فارغة.
     const [deliveryInfo, setDeliveryInfo] = useState({});
+    // زر «📩 أبلغ المشتري»: طلب قيد الإبلاغ الآن + طلبات تم إبلاغ
+    // مشتريها بنجاح (لمنع إرسال الرسالة مرتين لنفس الطلب بالخطأ).
+    const [notifying, setNotifying] = useState({});
+    const [notified, setNotified] = useState({});
     const seedDeliveryInfo = (o) => {
       setDeliveryInfo((p) => (p[o.id] ? p : {
         ...p,
@@ -348,6 +352,55 @@ export default function AdminPage() {
         }
       } catch {
         setSmsNote((p) => ({ ...p, [o.id]: '⚠️ تعذّر إرسال الرسالة — تم تحديث حالة الطلب فقط.' }));
+      }
+    };
+    // زر «📩 أبلغ المشتري» — الإبلاغ أولاً، ثم النقل تلقائياً:
+    // يحفظ بيانات الدليفري، يرسل الـ SMS، وإن نجح فقط يغيّر الحالة
+    // إلى «في الطريق إليك». إن فشل الإرسال (Twilio غير مضبوط، أو خطأ
+    // شبكة، أو خطأ من الـ API) لا تتغير الحالة إطلاقاً، وتظهر ملاحظة
+    // واضحة بالسبب حتى يعرف الأدمن أن المشتري لم يُبلَّغ ويمكنه إعادة
+    // المحاولة. (عكس مسار القائمة المنسدلة، حيث تغيير الحالة لا يتوقف
+    // أبداً على الـ SMS.)
+    const notifyBuyer = async (o) => {
+      if (notifying[o.id] || notified[o.id] || o.smsSent) return;
+      const info = deliveryInfo[o.id] || {};
+      const phone = String(info.phone || '').trim();
+      const costNum = info.cost === '' || info.cost == null ? null : Number(info.cost);
+      const extra = {
+        deliveryPhone: phone,
+        shippingCost: Number.isFinite(costNum) && costNum > 0 ? costNum : null,
+      };
+      // 1) احفظ بيانات الدليفري على الطلب أولاً (دون تغيير الحالة).
+      updateOrderStatus(o.id, o.status, extra);
+      setNotifying((p) => ({ ...p, [o.id]: true }));
+      setSmsNote((p) => ({ ...p, [o.id]: 'جارٍ إرسال رسالة SMS للمشتري…' }));
+      try {
+        const itemsSummary = (o.items || []).map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ''} × ${i.qty}`).join('، ');
+        const res = await fetch('/api/send-sms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            to: o.phone, orderNumber: o.number, items: itemsSummary,
+            shippingCost: extra.shippingCost, deliveryPhone: extra.deliveryPhone,
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          // 2) نجح الإرسال → انقل الطلب إلى «في الطريق إليك» تلقائياً،
+          // وعلّمه كمُبلَّغ حتى لا يُرسل له مرتين بالخطأ.
+          updateOrderStatus(o.id, 'out_for_delivery', { ...extra, smsSent: true });
+          setNotified((p) => ({ ...p, [o.id]: true }));
+          setSmsNote((p) => ({ ...p, [o.id]: '✓ تم إبلاغ المشتري — الطلب الآن في الطريق إليك' }));
+          showToast('تم إبلاغ المشتري ✓ — الطلب في الطريق إليك');
+        } else if (data.error === 'sms_not_configured') {
+          setSmsNote((p) => ({ ...p, [o.id]: '⚠️ لم تُرسل الرسالة — Twilio غير مضبوط بعد (أضيفي مفاتيح Twilio في إعدادات الاستضافة لتفعيل الإرسال). بقيت حالة الطلب «قيد التجهيز» — أبلغي المشتري بعد ضبط Twilio.' }));
+        } else {
+          setSmsNote((p) => ({ ...p, [o.id]: '⚠️ تعذّر إرسال الرسالة — بقيت حالة الطلب «قيد التجهيز». جرّبي مجدداً.' }));
+        }
+      } catch {
+        setSmsNote((p) => ({ ...p, [o.id]: '⚠️ تعذّر إرسال الرسالة — تحققي من الاتصال وجرّبي مجدداً. بقيت حالة الطلب «قيد التجهيز».' }));
+      } finally {
+        setNotifying((p) => ({ ...p, [o.id]: false }));
       }
     };
     return (
@@ -421,6 +474,18 @@ export default function AdminPage() {
                       </label>
                     </div>
                     <p className="text-xs text-slate-400 mt-2">تُحفظ هاتان القيمتان على الطلب عند اختيار «في الطريق إليك»، وتُضافان لرسالة الـ SMS إن وُجدتا. إن تركتهما فارغتين تُرسل الرسالة بدونهما.</p>
+                    {o.status === 'preparing' && (
+                      <button
+                        onClick={() => notifyBuyer(o)}
+                        disabled={!!notifying[o.id] || !!notified[o.id] || !!o.smsSent}
+                        className="mt-3 w-full bg-emerald-500 hover:bg-emerald-600 disabled:bg-slate-300 text-white font-black px-4 py-3 rounded-full text-base"
+                      >
+                        {notifying[o.id] ? 'جارٍ الإبلاغ…' : (notified[o.id] || o.smsSent) ? '✓ تم الإبلاغ' : '📩 أبلغ المشتري'}
+                      </button>
+                    )}
+                    {o.status === 'preparing' && !(notified[o.id] || o.smsSent) && (
+                      <p className="text-xs text-slate-400 mt-2">اضغطي الزر فيُرسل للزبونة رسالة SMS بأن طلبها في الطريق إليك (بمحتوى الطلب وتكلفة الشحن ورقم الدليفري إن كتبتِهما)، ثم تتحول حالة الطلب تلقائياً إلى «في الطريق إليك». إن فشل الإرسال لا تتغير الحالة، وتظهر هنا ملاحظة بالسبب.</p>
+                    )}
                   </div>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <span className="font-bold text-slate-700 text-sm">تغيير الحالة:</span>
