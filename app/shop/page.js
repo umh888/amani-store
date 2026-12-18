@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { useStore } from '../../lib/store';
+import { tokenize, matchesSearch } from '../../lib/search';
 import ProductCard from '../../components/ProductCard';
 
 function ShopInner() {
@@ -14,25 +15,27 @@ function ShopInner() {
   const [q, setQ] = useState('');
   const [sort, setSort] = useState('newest');
 
+  const catById = useMemo(() => Object.fromEntries(categories.map((c) => [c.id, c.name])), [categories]);
+
   const list = useMemo(() => {
     let l = [...products];
     if (cat !== 'all') l = l.filter((p) => p.category === cat);
     if (q.trim()) {
-      const needle = q.trim();
-      l = l.filter((p) => p.name.includes(needle) || (p.brand && p.brand.includes(needle)));
+      const queryTokens = tokenize(q);
+      l = l.filter((p) => matchesSearch(p, queryTokens, catById[p.category] || ''));
     }
     if (sort === 'price-asc') l.sort((a, b) => a.price - b.price);
     else if (sort === 'price-desc') l.sort((a, b) => b.price - a.price);
     else if (sort === 'likes') l.sort((a, b) => (b.likes || 0) - (a.likes || 0));
     else l.sort((a, b) => (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0));
     return l;
-  }, [products, cat, q, sort]);
+  }, [products, cat, q, sort, catById]);
 
   const countFor = (id) => (id === 'all' ? products.length : products.filter((p) => p.category === id).length);
 
   return (
     <div className="max-w-6xl mx-auto px-4 pt-6">
-      <h1 className="text-2xl font-black text-slate-700">المعرض — {products.length} منتج</h1>
+      <h1 className="text-2xl font-black text-slate-700">المعرض — {list.length}{list.length !== products.length ? ` من ${products.length}` : ''} منتج</h1>
 
       <div className="mt-4 flex flex-col sm:flex-row gap-3">
         <input

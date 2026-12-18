@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useStore, ORDER_STATUSES, stockBadge } from '../../lib/store';
+import { useStore, ORDER_STATUSES, stockBadge, orderDeliveryCharge, orderDisplayTotal } from '../../lib/store';
 
 const SECTIONS = [
   { id: 'dash', name: 'لوحة التحكم', icon: '📊' },
@@ -44,6 +44,20 @@ export default function AdminPage() {
   const [pinErr, setPinErr] = useState('');
   const unreadCount = messages.filter((m) => !m.read).length;
 
+  // تذكّر دخول الإدارة طوال الجلسة (نفس التبويب): يُطلب الـ PIN مرة
+  // واحدة، ويُطلب من جديد عند إغلاق التبويب أو تسجيل الخروج.
+  useEffect(() => {
+    try { if (sessionStorage.getItem('amani_admin_auth_v1') === '1') setAuthed(true); } catch {}
+  }, []);
+  const grantAuth = () => {
+    try { sessionStorage.setItem('amani_admin_auth_v1', '1'); } catch {}
+    setAuthed(true);
+  };
+  const revokeAuth = () => {
+    try { sessionStorage.removeItem('amani_admin_auth_v1'); } catch {}
+    setAuthed(false);
+  };
+
   if (!authed) {
     return (
       <div className="max-w-sm mx-auto px-4 pt-16">
@@ -51,7 +65,7 @@ export default function AdminPage() {
           <div className="text-5xl mb-3">🔐</div>
           <h1 className="text-xl font-black text-slate-700">لوحة إدارة المتجر</h1>
           <p className="text-sm text-slate-400 mt-1">هذه الصفحة لصاحبة المتجر فقط</p>
-          <form onSubmit={(e) => { e.preventDefault(); if (pin === (settings.adminPin || '1234')) setAuthed(true); else setPinErr('الرمز غير صحيح'); }} className="mt-5">
+          <form onSubmit={(e) => { e.preventDefault(); if (pin === (settings.adminPin || '1234')) grantAuth(); else setPinErr('الرمز غير صحيح'); }} className="mt-5">
             <input value={pin} onChange={(e) => setPin(e.target.value)} type="password" inputMode="numeric" placeholder="رمز الدخول" dir="ltr" className="w-full px-4 py-3 rounded-full border border-sky-200 outline-none text-center font-bold tracking-widest" />
             {pinErr && <p className="text-rose-500 text-sm font-bold mt-2">{pinErr}</p>}
             <button className="w-full mt-3 bg-sky-500 hover:bg-sky-600 text-white font-bold py-3 rounded-full">دخول</button>
@@ -68,7 +82,7 @@ export default function AdminPage() {
         <h1 className="text-2xl font-black text-slate-700">لوحة الإدارة 🦋</h1>
         <div className="flex gap-2">
           <Link href="/" className={btnGhost}>عرض المتجر ↗</Link>
-          <button onClick={() => setAuthed(false)} className={btnGhost}>خروج</button>
+          <button onClick={revokeAuth} className={btnGhost}>خروج</button>
         </div>
       </div>
 
@@ -106,7 +120,7 @@ export default function AdminPage() {
     const valid = orders.filter((o) => o.status !== 'cancelled');
     const todayOrders = valid.filter((o) => new Date(o.createdAt).toDateString() === today);
     const monthOrders = valid.filter((o) => new Date(o.createdAt).getMonth() === month);
-    const revenue = (list) => list.reduce((s, o) => s + (o.total || 0), 0);
+    const revenue = (list) => list.reduce((s, o) => s + orderDisplayTotal(o), 0);
     const best = useMemo(() => {
       const map = {};
       valid.forEach((o) => o.items.forEach((i) => { map[i.name] = (map[i.name] || 0) + i.qty; }));
@@ -829,7 +843,7 @@ function OrdersSection() {
               <span className="font-black text-sky-600" dir="ltr">{o.number}</span>
               <span className="font-bold text-slate-700">{o.name}</span>
               <span className="text-sm text-slate-400">{o.area} • {o.items.length} منتج</span>
-              <span className="font-black text-slate-700 mr-auto">₪{o.total}</span>
+              <span className="font-black text-slate-700 mr-auto">₪{orderDisplayTotal(o)}</span>
               <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-sky-100 text-sky-700">{(ORDER_STATUSES.find((s) => s.id === o.status) || {}).name}</span>
             </button>
             {openId === o.id && (
@@ -843,7 +857,7 @@ function OrdersSection() {
                   <div>
                     <b className="text-slate-700">المنتجات:</b>
                     {o.items.map((i, idx) => <p key={idx} className="text-slate-500 py-0.5">{i.name}{i.variant ? ` (${i.variant})` : ''} × {i.qty} — ₪{i.price * i.qty}</p>)}
-                    <p className="font-bold text-slate-700 mt-1">المجموع الفرعي ₪{o.subtotal} • التوصيل ₪{o.deliveryFee || 0}{o.discount ? ` • خصم ₪${o.discount}` : ''} • <span className="text-sky-600">الإجمالي ₪{o.total}</span></p>
+                    <p className="font-bold text-slate-700 mt-1">المجموع الفرعي ₪{o.subtotal} • التوصيل ₪{orderDeliveryCharge(o)}{o.discount ? ` • خصم ₪${o.discount}` : ''} • <span className="text-sky-600">الإجمالي ₪{orderDisplayTotal(o)}</span></p>
                   </div>
                 </div>
                 {/* التحقق من الدفع */}

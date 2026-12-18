@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useStore } from '../../lib/store';
+import { useStore, storeContact, waLink } from '../../lib/store';
 
 // ضغط صورة الإيصال قبل الحفظ (حتى لا تثقل التخزين المحلي)
 function fileToDataUrl(file) {
@@ -95,6 +95,15 @@ export default function CheckoutPage() {
   };
 
   if (done) {
+    const contact = storeContact(settings);
+    const shareOrder = async () => {
+      const url = `${typeof window !== 'undefined' ? window.location.origin : ''}/track?num=${done.number}`;
+      const text = `طلبي من متجر الأماني كوزماتك — رقم الطلب ${done.number} — الإجمالي ₪${done.total}`;
+      try {
+        if (navigator.share) { await navigator.share({ title: 'طلبي — متجر الأماني', text, url }); return; }
+      } catch {}
+      try { await navigator.clipboard.writeText(url); showToast('تم نسخ رابط تتبع الطلب ✓'); } catch { showToast('رابط التتبع: ' + url); }
+    };
     return (
       <div className="max-w-xl mx-auto px-4 pt-12 text-center">
         <div className="text-6xl mb-4">🎉</div>
@@ -108,8 +117,10 @@ export default function CheckoutPage() {
           <div className="text-3xl font-black text-sky-600 tracking-wider" dir="ltr">{done.number}</div>
           <div className="text-sm text-slate-500 mt-1">الإجمالي: ₪{done.total} — {done.paymentMethod === 'bank' ? 'بنك فلسطين' : 'محفظة PalPay'}</div>
         </div>
-        <div className="flex gap-2 justify-center mt-6">
+        <div className="flex flex-wrap gap-2 justify-center mt-6">
           <Link href={`/track?num=${done.number}`} className="bg-sky-500 hover:bg-sky-600 text-white font-bold px-6 py-3 rounded-full">تتبعي طلبك</Link>
+          <a href={waLink(contact.whatsapp, `هلا 🌸 أنا ${done.name} — طلبي رقم ${done.number} — الإجمالي ₪${done.total}`)} target="_blank" rel="noreferrer" className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-6 py-3 rounded-full">💬 واتساب المتجر</a>
+          <button onClick={shareOrder} className="border border-sky-200 text-sky-600 font-bold px-6 py-3 rounded-full">مشاركة الطلب ↗</button>
           <Link href="/shop" className="border border-sky-200 text-sky-600 font-bold px-6 py-3 rounded-full">كمّلي تسوّق</Link>
         </div>
       </div>

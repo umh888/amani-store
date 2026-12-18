@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useStore } from '../lib/store';
+import { useStore, storeContact, waLink } from '../lib/store';
 import NewsletterBox from './NewsletterBox';
 
 export default function Footer() {
   const { settings } = useStore();
+  const contact = storeContact(settings);
   return (
     <footer className="bg-cream-100 mt-16 pb-24 md:pb-8">
       <div className="max-w-6xl mx-auto px-4 pt-10">
@@ -30,9 +31,9 @@ export default function Footer() {
         <div>
           <h4 className="font-bold text-slate-700 mb-3">تواصلي معنا</h4>
           <ul className="space-y-2 text-sm text-slate-500">
-            {settings.instagram && <li>📸 إنستغرام: <span dir="ltr">@{settings.instagram}</span></li>}
-            {settings.whatsapp && <li>💬 واتساب: <span dir="ltr">{settings.whatsapp}</span></li>}
-            {settings.phone && <li>📞 هاتف: <span dir="ltr">{settings.phone}</span></li>}
+            {contact.whatsapp && <li>💬 واتساب: <a href={waLink(contact.whatsapp)} target="_blank" rel="noreferrer" className="hover:text-sky-600 font-bold" dir="ltr">{contact.whatsapp}</a></li>}
+            {contact.instagram && <li>📸 إنستغرام: <a href={`https://instagram.com/${contact.instagram}`} target="_blank" rel="noreferrer" className="hover:text-sky-600 font-bold" dir="ltr">@{contact.instagram}</a></li>}
+            {contact.phone && <li>📞 هاتف: <a href={`tel:${contact.phone}`} className="hover:text-sky-600 font-bold" dir="ltr">{contact.phone}</a></li>}
           </ul>
         </div>
       </div>

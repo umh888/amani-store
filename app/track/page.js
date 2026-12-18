@@ -2,7 +2,7 @@
 
 import { useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useStore, ORDER_STATUSES } from '../../lib/store';
+import { useStore, ORDER_STATUSES, orderDeliveryCharge, orderDisplayTotal } from '../../lib/store';
 
 const STATUS_FLOW = ['new', 'preparing', 'out_for_delivery', 'delivered'];
 
@@ -82,11 +82,21 @@ function TrackInner() {
             <div className="flex justify-between"><span className="text-slate-400">الاسم</span><span className="font-bold text-slate-700">{order.name}</span></div>
             <div className="flex justify-between"><span className="text-slate-400">المنطقة</span><span className="font-bold text-slate-700">{order.area}</span></div>
             <div className="flex justify-between"><span className="text-slate-400">تاريخ الطلب</span><span className="font-bold text-slate-700">{new Date(order.createdAt).toLocaleDateString('ar')}</span></div>
+            {(order.deliveryPhone || order.shippingCost != null) && (
+              <div className="mt-2 bg-sky-50 rounded-2xl p-3 space-y-1">
+                <div className="font-bold text-slate-700">🚚 بيانات التوصيل:</div>
+                {order.deliveryPhone && <div className="flex justify-between"><span className="text-slate-400">رقم الدليفري</span><span className="font-bold text-slate-700" dir="ltr">{order.deliveryPhone}</span></div>}
+                {order.shippingCost != null && <div className="flex justify-between"><span className="text-slate-400">تكلفة الشحن</span><span className="font-bold text-slate-700">₪{order.shippingCost}</span></div>}
+              </div>
+            )}
             <div className="mt-2 font-bold text-slate-700">المنتجات:</div>
             {order.items.map((i, idx) => (
               <div key={idx} className="flex justify-between text-slate-500"><span>{i.name}{i.variant ? ` (${i.variant})` : ''} × {i.qty}</span><span>₪{i.price * i.qty}</span></div>
             ))}
-            <div className="flex justify-between font-black text-slate-700 border-t border-sky-50 pt-2"><span>الإجمالي</span><span className="text-sky-600">₪{order.total}</span></div>
+            <div className="flex justify-between text-slate-500"><span>المجموع الفرعي</span><span>₪{order.subtotal}</span></div>
+            <div className="flex justify-between text-slate-500"><span>رسوم التوصيل</span><span>{orderDeliveryCharge(order) > 0 ? `₪${orderDeliveryCharge(order)}` : 'تُحدد لاحقاً'}</span></div>
+            {order.discount ? <div className="flex justify-between text-emerald-600 font-bold"><span>الخصم</span><span>− ₪{order.discount}</span></div> : null}
+            <div className="flex justify-between font-black text-slate-700 border-t border-sky-50 pt-2"><span>الإجمالي</span><span className="text-sky-600">₪{orderDisplayTotal(order)}</span></div>
           </div>
         </div>
       )}

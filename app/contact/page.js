@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { useStore } from '../../lib/store';
+import { useStore, storeContact, waLink } from '../../lib/store';
 
 const inputCls = 'w-full px-4 py-3 rounded-2xl border border-sky-200 outline-none text-sm bg-white focus:border-sky-400';
 
 export default function ContactPage() {
   const { settings, sendMessage, showToast } = useStore();
+  const contact = storeContact(settings);
   const [form, setForm] = useState({ name: '', phone: '', email: '', message: '' });
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -28,22 +29,22 @@ export default function ContactPage() {
         <h1 className="text-2xl font-black text-slate-700 text-center">تواصلي معنا</h1>
         <p className="text-slate-400 text-sm text-center mt-1">لأي سؤال عن منتج أو طلب — إحنا معكِ</p>
         <div className="mt-6 space-y-3">
-          {settings.whatsapp && (
-            <a href={`https://wa.me/${settings.whatsapp.replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer" className="flex items-center gap-3 bg-emerald-50 border border-emerald-100 rounded-3xl p-4 hover:shadow transition">
+          {contact.whatsapp && (
+            <a href={waLink(contact.whatsapp)} target="_blank" rel="noreferrer" className="flex items-center gap-3 bg-emerald-50 border border-emerald-100 rounded-3xl p-4 hover:shadow transition">
               <span className="text-3xl">💬</span>
-              <span><span className="font-bold text-slate-700 block">واتساب</span><span className="text-sm text-slate-500" dir="ltr">{settings.whatsapp}</span></span>
+              <span><span className="font-bold text-slate-700 block">واتساب</span><span className="text-sm text-slate-500" dir="ltr">{contact.whatsapp}</span></span>
             </a>
           )}
-          {settings.instagram && (
-            <a href={`https://instagram.com/${settings.instagram}`} target="_blank" rel="noreferrer" className="flex items-center gap-3 bg-pink-50 border border-pink-100 rounded-3xl p-4 hover:shadow transition">
+          {contact.instagram && (
+            <a href={`https://instagram.com/${contact.instagram}`} target="_blank" rel="noreferrer" className="flex items-center gap-3 bg-pink-50 border border-pink-100 rounded-3xl p-4 hover:shadow transition">
               <span className="text-3xl">📸</span>
-              <span><span className="font-bold text-slate-700 block">إنستغرام</span><span className="text-sm text-slate-500" dir="ltr">@{settings.instagram}</span></span>
+              <span><span className="font-bold text-slate-700 block">إنستغرام</span><span className="text-sm text-slate-500" dir="ltr">@{contact.instagram}</span></span>
             </a>
           )}
-          {settings.phone && (
-            <a href={`tel:${settings.phone}`} className="flex items-center gap-3 bg-sky-50 border border-sky-100 rounded-3xl p-4 hover:shadow transition">
+          {contact.phone && (
+            <a href={`tel:${contact.phone}`} className="flex items-center gap-3 bg-sky-50 border border-sky-100 rounded-3xl p-4 hover:shadow transition">
               <span className="text-3xl">📞</span>
-              <span><span className="font-bold text-slate-700 block">هاتف</span><span className="text-sm text-slate-500" dir="ltr">{settings.phone}</span></span>
+              <span><span className="font-bold text-slate-700 block">هاتف</span><span className="text-sm text-slate-500" dir="ltr">{contact.phone}</span></span>
             </a>
           )}
         </div>

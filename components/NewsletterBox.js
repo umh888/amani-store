@@ -3,19 +3,35 @@
 import { useState } from 'react';
 import { useStore } from '../lib/store';
 
-// صندوق الاشتراك في القائمة البريدية — يُستخدم في التذييل وفي الرئيسية
+const LS_NEWSLETTER_EMAIL = 'amani_newsletter_email_v1';
+
+// صندوق الاشتراك في القائمة البريدية — يُستخدم في التذييل وفي الرئيسية.
+// حالة «تم الاشتراك» محفوظة في التخزين المحلي، فتبقى بعد تحديث الصفحة
+// والعودة لاحقاً (من نفس المتصفح). متصفح أو جهاز آخر سيسأل من جديد،
+// لأن الاشتراك محفوظ محلياً في هذا المتصفح فقط.
 export default function NewsletterBox() {
-  const { subscribeNewsletter, showToast } = useStore();
+  const { subscribeNewsletter, showToast, subscribers, loaded } = useStore();
   const [email, setEmail] = useState('');
-  const [done, setDone] = useState(false);
+  const [subscribedEmail, setSubscribedEmail] = useState(() => {
+    try { return localStorage.getItem(LS_NEWSLETTER_EMAIL) || ''; } catch { return ''; }
+  });
+
+  // مشترك فعلاً إذا كان الإيميل المحفوظ ما زال في القائمة
+  const done = !!subscribedEmail && (!loaded || subscribers.some((s) => s.email === subscribedEmail && s.active !== false));
+
+  const remember = (em) => {
+    const clean = String(em || '').trim().toLowerCase();
+    setSubscribedEmail(clean);
+    try { localStorage.setItem(LS_NEWSLETTER_EMAIL, clean); } catch {}
+  };
 
   const submit = (e) => {
     e.preventDefault();
     const res = subscribeNewsletter(email, '', 'footer');
     if (res === 'invalid') { showToast('اكتبي إيميل صحيح'); return; }
-    if (res === 'exists') { showToast('إيميلك مسجّل عنا أصلاً 🌸'); setDone(true); return; }
+    if (res === 'exists') { showToast('إيميلك مسجّل عنا أصلاً 🌸'); remember(email); return; }
+    remember(email);
     setEmail('');
-    setDone(true);
     showToast('تم اشتراكك في القائمة البريدية 🌸');
   };
 

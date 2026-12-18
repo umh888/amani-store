@@ -2,16 +2,18 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useStore } from '../../lib/store';
+import { useStore, normalizePhone, orderDisplayTotal } from '../../lib/store';
 import { isSupabaseConfigured } from '../../lib/supabase';
 
 export default function AccountPage() {
   const { user, signInWithGoogle, signInDemo, signOut, orders, showToast, settings, subscribers, subscribeNewsletter, deleteSubscriber } = useStore();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const myOrders = user ? orders.filter((o) => o.phone && user.phone ? o.phone === user.phone : o.name === user.name) : [];
+  // طلبات الحساب: بنفس رقم الجوال (بصيغه المختلفة) أو بالاسم
+  const myOrders = user ? orders.filter((o) => o.phone && user.phone ? normalizePhone(o.phone) === normalizePhone(user.phone) : o.name === user.name) : [];
   const mySub = user ? subscribers.find((s) => s.email === String(user.email || '').toLowerCase()) : null;
 
   const google = async () => {
@@ -26,7 +28,7 @@ export default function AccountPage() {
   const demo = (e) => {
     e.preventDefault();
     if (!name.trim() || !email.trim()) { showToast('اكتبي الاسم والإيميل'); return; }
-    signInDemo(name.trim(), email.trim());
+    signInDemo(name.trim(), email.trim(), phone.trim());
     showToast('أهلاً فيكِ 🌸');
   };
 
@@ -46,6 +48,7 @@ export default function AccountPage() {
               <p className="text-xs font-bold text-amber-600 mb-3">⚠️ الوضع التجريبي: دخول Google غير مفعّل بعد — فعّليه من لوحة الإدارة ← الإعدادات (يحتاج مشروع Supabase). مؤقتاً ادخلي بحساب تجريبي:</p>
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder="اسمك" className="w-full px-4 py-3 rounded-2xl border border-sky-200 outline-none text-sm mb-2" />
               <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="إيميلك" dir="ltr" className="w-full px-4 py-3 rounded-2xl border border-sky-200 outline-none text-sm mb-2 text-right" />
+              <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="جوالك (اختياري — لربط طلباتك السابقة وحساب نقاطها)" dir="ltr" className="w-full px-4 py-3 rounded-2xl border border-sky-200 outline-none text-sm mb-2 text-right" />
               <button type="submit" className="w-full bg-sky-500 hover:bg-sky-600 text-white font-bold py-3 rounded-full">دخول تجريبي</button>
             </form>
           )}
@@ -61,6 +64,7 @@ export default function AccountPage() {
           <div>
             <h1 className="text-2xl font-black text-slate-700">هلا {user.name} 🌸</h1>
             <p className="text-sm text-slate-400 mt-1" dir="ltr">{user.email}</p>
+            {user.phone && <p className="text-sm text-slate-400 mt-1" dir="ltr">{user.phone}</p>}
             {user.demo && <span className="inline-block mt-1 bg-amber-100 text-amber-700 text-xs font-bold px-2 py-0.5 rounded-full">حساب تجريبي</span>}
           </div>
           <button onClick={signOut} className="text-sm font-bold text-rose-500 border border-rose-200 px-4 py-2 rounded-full">تسجيل الخروج</button>
@@ -102,7 +106,7 @@ export default function AccountPage() {
             {myOrders.map((o) => (
               <Link key={o.id} href={`/track?num=${o.number}`} className="flex justify-between items-center bg-sky-50/60 rounded-2xl px-4 py-3 hover:bg-sky-50">
                 <span className="font-bold text-slate-700" dir="ltr">{o.number}</span>
-                <span className="text-sm text-slate-500">{o.items.length} منتج • ₪{o.total}</span>
+                <span className="text-sm text-slate-500">{o.items.length} منتج • ₪{orderDisplayTotal(o)}</span>
                 <span className="text-xs font-bold text-sky-600">تتبع ←</span>
               </Link>
             ))}
