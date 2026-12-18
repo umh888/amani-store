@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  direction: rtl;
+}
+
+:root {
+  --accent: #0ea5e9;
+  --accent-dark: #0284c7;
+}
+
+/* اللون الرئيسي للمتجر — يُبدَّل من لوحة الإدارة ← الإعدادات */
+.bg-sky-500 { background-color: var(--accent) !important; }
+.hover\:bg-sky-600:hover { background-color: var(--accent-dark) !important; }
+.text-sky-600 { color: var(--accent-dark) !important; }
+.border-sky-500 { border-color: var(--accent) !important; }
+.focus\:border-sky-400:focus { border-color: var(--accent) !important; }
+
+body {
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+  background: #f8fbff;
+  color: #334155;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: #bae6fd;
+  border-radius: 8px;
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.fade-up {
+  animation: fadeUp 0.35s ease both;
+}
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
