@@ -4,7 +4,7 @@ import { useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useStore, ORDER_STATUSES } from '../../lib/store';
 
-const STATUS_FLOW = ['new', 'preparing', 'delivered'];
+const STATUS_FLOW = ['new', 'preparing', 'out_for_delivery', 'delivered'];
 
 function TrackInner() {
   const { findOrder } = useStore();

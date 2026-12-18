@@ -286,8 +286,41 @@ export default function AdminPage() {
   function OrdersSection() {
     const [filter, setFilter] = useState('all');
     const [openId, setOpenId] = useState(null);
+    const [smsNote, setSmsNote] = useState({});
+    // خانة «أرسل SMS للمشتري» لكل طلب — غير مفعّلة افتراضياً،
+    // والرسالة تُرسل فقط إذا فعّلها الأدمن بنفسه لذلك الطلب.
+    const [sendSms, setSendSms] = useState({});
     const list = orders.filter((o) => filter === 'all' || o.status === filter);
     const open = orders.find((o) => o.id === openId);
+    // تغيير الحالة + إرسال SMS (اختياري) عند «في الطريق إليك».
+    // «في الطريق إليك» خطوة اختيارية: يمكن الانتقال من «تجهيز» إلى
+    // «تم التوصيل» مباشرة دون المرور بها، فلا يوجد تسلسل إجباري.
+    // الإرسال لا يوقف تحديث الحالة أبداً: إن فشل أو كان Twilio غير مضبوط،
+    // يبقى الطلب بالحالة الجديدة وتظهر ملاحظة واضحة فقط.
+    const changeStatus = async (o, status) => {
+      updateOrderStatus(o.id, status);
+      if (status !== 'out_for_delivery' || !sendSms[o.id]) return;
+      setSmsNote((p) => ({ ...p, [o.id]: 'جارٍ إرسال رسالة SMS للزبونة…' }));
+      try {
+        const res = await fetch('/api/send-sms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ to: o.phone, orderNumber: o.number })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          setSmsNote((p) => ({ ...p, [o.id]: '✓ تم إرسال رسالة SMS للزبونة بأن الطلب في الطريق إليك' }));
+          setSendSms((p) => ({ ...p, [o.id]: false }));
+          showToast('تم إرسال SMS للزبونة ✓');
+        } else if (data.error === 'sms_not_configured') {
+          setSmsNote((p) => ({ ...p, [o.id]: '⚠️ لم تُرسل الرسالة — Twilio غير مضبوط بعد (أضيفي مفاتيح Twilio في إعدادات الاستضافة لتفعيل الإرسال). تم تحديث حالة الطلب فقط.' }));
+        } else {
+          setSmsNote((p) => ({ ...p, [o.id]: '⚠️ تعذّر إرسال الرسالة — تم تحديث حالة الطلب فقط.' }));
+        }
+      } catch {
+        setSmsNote((p) => ({ ...p, [o.id]: '⚠️ تعذّر إرسال الرسالة — تم تحديث حالة الطلب فقط.' }));
+      }
+    };
     return (
       <div className="bg-white rounded-3xl border border-sky-100 p-5 shadow-sm">
         <h2 className="font-black text-slate-700 text-lg">الطلبات ({orders.length})</h2>
@@ -339,16 +372,24 @@ export default function AdminPage() {
                     )}
                     <div className="flex flex-wrap gap-2 mt-3">
                       <button onClick={() => { updateOrderStatus(o.id, 'preparing'); showToast('تم قبول الدفع — الطلب قيد التجهيز ✓'); }} className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-4 py-2 rounded-full text-sm">✓ قبول الدفع وتجهيز الطلب</button>
+                      {o.status === 'preparing' && (
+                        <button onClick={() => { changeStatus(o, 'out_for_delivery'); showToast('الطلب في الطريق إليك 🚚'); }} className="bg-sky-500 hover:bg-sky-600 text-white font-bold px-4 py-2 rounded-full text-sm">🚚 في الطريق إليك</button>
+                      )}
                       <button onClick={() => { if (confirm('رفض الطلب وإلغاؤه؟')) { updateOrderStatus(o.id, 'cancelled'); showToast('تم إلغاء الطلب'); } }} className="bg-rose-500 hover:bg-rose-600 text-white font-bold px-4 py-2 rounded-full text-sm">✕ رفض / إلغاء الطلب</button>
                     </div>
                   </div>
-                  <div className="mt-3 flex items-center gap-2">
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
                     <span className="font-bold text-slate-700 text-sm">تغيير الحالة:</span>
-                    <select value={o.status} onChange={(e) => { updateOrderStatus(o.id, e.target.value); showToast('تم تحديث حالة الطلب — تتبع الزبونة تحدّث ✓'); }} className={inputCls + ' !w-48'}>
+                    <select value={o.status} onChange={(e) => { changeStatus(o, e.target.value); showToast('تم تحديث حالة الطلب — تتبع الزبونة تحدّث ✓'); }} className={inputCls + ' !w-48'}>
                       {ORDER_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                     </select>
-                    <span className="text-xs text-slate-400">تغيير الحالة يحدّث صفحة تتبع الزبونة فوراً.</span>
+                    <label className="flex items-center gap-1.5 text-sm font-bold text-slate-600 cursor-pointer">
+                      <input type="checkbox" checked={!!sendSms[o.id]} onChange={(e) => setSendSms((p) => ({ ...p, [o.id]: e.target.checked }))} className="w-4 h-4 accent-sky-500" />
+                      📩 أرسل SMS للمشتري
+                    </label>
+                    <span className="text-xs text-slate-400">تغيير الحالة يحدّث صفحة تتبع الزبونة فوراً. «في الطريق إليك» خطوة اختيارية — يمكنك الانتقال من «تجهيز» إلى «تم التوصيل» مباشرة. الرسالة تُرسل فقط عند تفعيل «أرسل SMS للمشتري» قبل اختيار «في الطريق إليك».</span>
                   </div>
+                  {smsNote[o.id] && <p className="mt-2 text-sm font-bold text-slate-600">{smsNote[o.id]}</p>}
                 </div>
               )}
             </div>

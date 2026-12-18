@@ -71,7 +71,7 @@ create table if not exists points (
 create table if not exists orders (
   id uuid primary key default gen_random_uuid(),
   number text unique not null,
-  status text not null default 'new' check (status in ('new','preparing','delivered','cancelled')),
+  status text not null default 'new' check (status in ('new','preparing','out_for_delivery','delivered','cancelled')),
   subtotal numeric not null default 0,
   delivery_fee numeric default 0,
   discount numeric default 0,
