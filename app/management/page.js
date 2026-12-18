@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useStore, ORDER_STATUSES, stockBadge } from '../../lib/store';
 
@@ -277,232 +277,6 @@ export default function AdminPage() {
           <input value={newEmoji} onChange={(e) => setNewEmoji(e.target.value)} placeholder="🦋" className={inputCls + ' !w-16 text-center'} />
           <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="اسم قسم جديد" className={inputCls + ' grow'} />
           <button onClick={() => { if (!newName.trim()) return; saveCategory({ id: 'cat_' + Date.now().toString(36), name: newName.trim(), emoji: newEmoji || '🦋', soon: false }); setNewName(''); showToast('تمت إضافة القسم ✓'); }} className={btnPrimary}>إضافة قسم</button>
-        </div>
-      </div>
-    );
-  }
-
-  // ---------- 4. الطلبات ----------
-  function OrdersSection() {
-    const [filter, setFilter] = useState('all');
-    const [openId, setOpenId] = useState(null);
-    const [smsNote, setSmsNote] = useState({});
-    // خانة «أرسل SMS للمشتري» لكل طلب — غير مفعّلة افتراضياً،
-    // والرسالة تُرسل فقط إذا فعّلها الأدمن بنفسه لذلك الطلب.
-    const [sendSms, setSendSms] = useState({});
-    // بيانات الدليفري لكل طلب — تُعبأ عند خروج الطلب، وتُحفظ عليه.
-    // رقم الدليفري اختياري، وتكلفة الشحن تُعبأ مسبقاً من رسوم التوصيل
-    // المسجلة على الطلب إن وُجدت، ويمكن تعديلها أو تركها فارغة.
-    const [deliveryInfo, setDeliveryInfo] = useState({});
-    // زر «📩 أبلغ المشتري»: طلب قيد الإبلاغ الآن + طلبات تم إبلاغ
-    // مشتريها بنجاح (لمنع إرسال الرسالة مرتين لنفس الطلب بالخطأ).
-    const [notifying, setNotifying] = useState({});
-    const [notified, setNotified] = useState({});
-    const seedDeliveryInfo = (o) => {
-      setDeliveryInfo((p) => (p[o.id] ? p : {
-        ...p,
-        [o.id]: {
-          phone: o.deliveryPhone || '',
-          cost: o.shippingCost != null ? String(o.shippingCost) : (o.deliveryFee ? String(o.deliveryFee) : ''),
-        },
-      }));
-    };
-    const list = orders.filter((o) => filter === 'all' || o.status === filter);
-    const open = orders.find((o) => o.id === openId);
-    // تغيير الحالة + إرسال SMS (اختياري) عند «في الطريق إليك».
-    // «في الطريق إليك» خطوة اختيارية: يمكن الانتقال من «تجهيز» إلى
-    // «تم التوصيل» مباشرة دون المرور بها، فلا يوجد تسلسل إجباري.
-    // الإرسال لا يوقف تحديث الحالة أبداً: إن فشل أو كان Twilio غير مضبوط،
-    // يبقى الطلب بالحالة الجديدة وتظهر ملاحظة واضحة فقط.
-    const changeStatus = async (o, status) => {
-      // عند «في الطريق إليك»: احفظ بيانات الدليفري على الطلب أولاً
-      // (حتى لو لم تُفعّل خانة الـ SMS — الحفظ مستقل عن الإرسال).
-      let extra;
-      if (status === 'out_for_delivery') {
-        const info = deliveryInfo[o.id] || {};
-        const phone = String(info.phone || '').trim();
-        const costNum = info.cost === '' || info.cost == null ? null : Number(info.cost);
-        extra = {
-          deliveryPhone: phone,
-          shippingCost: Number.isFinite(costNum) && costNum > 0 ? costNum : null,
-        };
-      }
-      updateOrderStatus(o.id, status, extra);
-      if (status !== 'out_for_delivery' || !sendSms[o.id]) return;
-      setSmsNote((p) => ({ ...p, [o.id]: 'جارٍ إرسال رسالة SMS للزبونة…' }));
-      try {
-        const itemsSummary = (o.items || []).map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ''} × ${i.qty}`).join('، ');
-        const res = await fetch('/api/send-sms', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            to: o.phone, orderNumber: o.number, items: itemsSummary,
-            shippingCost: extra?.shippingCost, deliveryPhone: extra?.deliveryPhone,
-          })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.ok) {
-          setSmsNote((p) => ({ ...p, [o.id]: '✓ تم إرسال رسالة SMS للزبونة بأن الطلب في الطريق إليك' }));
-          setSendSms((p) => ({ ...p, [o.id]: false }));
-          showToast('تم إرسال SMS للزبونة ✓');
-        } else if (data.error === 'sms_not_configured') {
-          setSmsNote((p) => ({ ...p, [o.id]: '⚠️ لم تُرسل الرسالة — Twilio غير مضبوط بعد (أضيفي مفاتيح Twilio في إعدادات الاستضافة لتفعيل الإرسال). تم تحديث حالة الطلب فقط.' }));
-        } else {
-          setSmsNote((p) => ({ ...p, [o.id]: '⚠️ تعذّر إرسال الرسالة — تم تحديث حالة الطلب فقط.' }));
-        }
-      } catch {
-        setSmsNote((p) => ({ ...p, [o.id]: '⚠️ تعذّر إرسال الرسالة — تم تحديث حالة الطلب فقط.' }));
-      }
-    };
-    // زر «📩 أبلغ المشتري» — الإبلاغ أولاً، ثم النقل تلقائياً:
-    // يحفظ بيانات الدليفري، يرسل الـ SMS، وإن نجح فقط يغيّر الحالة
-    // إلى «في الطريق إليك». إن فشل الإرسال (Twilio غير مضبوط، أو خطأ
-    // شبكة، أو خطأ من الـ API) لا تتغير الحالة إطلاقاً، وتظهر ملاحظة
-    // واضحة بالسبب حتى يعرف الأدمن أن المشتري لم يُبلَّغ ويمكنه إعادة
-    // المحاولة. (عكس مسار القائمة المنسدلة، حيث تغيير الحالة لا يتوقف
-    // أبداً على الـ SMS.)
-    const notifyBuyer = async (o) => {
-      if (notifying[o.id] || notified[o.id] || o.smsSent) return;
-      const info = deliveryInfo[o.id] || {};
-      const phone = String(info.phone || '').trim();
-      const costNum = info.cost === '' || info.cost == null ? null : Number(info.cost);
-      const extra = {
-        deliveryPhone: phone,
-        shippingCost: Number.isFinite(costNum) && costNum > 0 ? costNum : null,
-      };
-      // 1) احفظ بيانات الدليفري على الطلب أولاً (دون تغيير الحالة).
-      updateOrderStatus(o.id, o.status, extra);
-      setNotifying((p) => ({ ...p, [o.id]: true }));
-      setSmsNote((p) => ({ ...p, [o.id]: 'جارٍ إرسال رسالة SMS للمشتري…' }));
-      try {
-        const itemsSummary = (o.items || []).map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ''} × ${i.qty}`).join('، ');
-        const res = await fetch('/api/send-sms', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            to: o.phone, orderNumber: o.number, items: itemsSummary,
-            shippingCost: extra.shippingCost, deliveryPhone: extra.deliveryPhone,
-          })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.ok) {
-          // 2) نجح الإرسال → انقل الطلب إلى «في الطريق إليك» تلقائياً،
-          // وعلّمه كمُبلَّغ حتى لا يُرسل له مرتين بالخطأ.
-          updateOrderStatus(o.id, 'out_for_delivery', { ...extra, smsSent: true });
-          setNotified((p) => ({ ...p, [o.id]: true }));
-          setSmsNote((p) => ({ ...p, [o.id]: '✓ تم إبلاغ المشتري — الطلب الآن في الطريق إليك' }));
-          showToast('تم إبلاغ المشتري ✓ — الطلب في الطريق إليك');
-        } else if (data.error === 'sms_not_configured') {
-          setSmsNote((p) => ({ ...p, [o.id]: '⚠️ لم تُرسل الرسالة — Twilio غير مضبوط بعد (أضيفي مفاتيح Twilio في إعدادات الاستضافة لتفعيل الإرسال). بقيت حالة الطلب «قيد التجهيز» — أبلغي المشتري بعد ضبط Twilio.' }));
-        } else {
-          setSmsNote((p) => ({ ...p, [o.id]: '⚠️ تعذّر إرسال الرسالة — بقيت حالة الطلب «قيد التجهيز». جرّبي مجدداً.' }));
-        }
-      } catch {
-        setSmsNote((p) => ({ ...p, [o.id]: '⚠️ تعذّر إرسال الرسالة — تحققي من الاتصال وجرّبي مجدداً. بقيت حالة الطلب «قيد التجهيز».' }));
-      } finally {
-        setNotifying((p) => ({ ...p, [o.id]: false }));
-      }
-    };
-    return (
-      <div className="bg-white rounded-3xl border border-sky-100 p-5 shadow-sm">
-        <h2 className="font-black text-slate-700 text-lg">الطلبات ({orders.length})</h2>
-        <div className="flex gap-2 mt-3 overflow-x-auto pb-1">
-          <button onClick={() => setFilter('all')} className={`px-4 py-1.5 rounded-full text-sm font-bold whitespace-nowrap ${filter === 'all' ? 'bg-sky-500 text-white' : 'bg-sky-50 text-slate-600'}`}>الكل</button>
-          {ORDER_STATUSES.map((s) => (
-            <button key={s.id} onClick={() => setFilter(s.id)} className={`px-4 py-1.5 rounded-full text-sm font-bold whitespace-nowrap ${filter === s.id ? 'bg-sky-500 text-white' : 'bg-sky-50 text-slate-600'}`}>{s.name} ({orders.filter((o) => o.status === s.id).length})</button>
-          ))}
-        </div>
-
-        {list.length === 0 && <p className="text-center text-slate-400 py-8">لا توجد طلبات هنا بعد</p>}
-        <div className="mt-3 space-y-2">
-          {list.map((o) => (
-            <div key={o.id} className="border border-sky-100 rounded-3xl overflow-hidden">
-              <button onClick={() => { const opening = openId !== o.id; if (opening) seedDeliveryInfo(o); setOpenId(opening ? o.id : null); }} className="w-full flex flex-wrap items-center gap-3 px-4 py-3 text-right hover:bg-sky-50/50">
-                <span className="font-black text-sky-600" dir="ltr">{o.number}</span>
-                <span className="font-bold text-slate-700">{o.name}</span>
-                <span className="text-sm text-slate-400">{o.area} • {o.items.length} منتج</span>
-                <span className="font-black text-slate-700 mr-auto">₪{o.total}</span>
-                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-sky-100 text-sky-700">{(ORDER_STATUSES.find((s) => s.id === o.status) || {}).name}</span>
-              </button>
-              {openId === o.id && (
-                <div className="border-t border-sky-100 p-4 bg-sky-50/40 text-sm">
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    <div>
-                      <b className="text-slate-700">بيانات الزبونة:</b>
-                      <p className="text-slate-500 mt-1 leading-relaxed">{o.name}<br />جوال: <span dir="ltr">{o.phone}</span><br />{o.area} — {o.address}{o.notes ? <><br />ملاحظات: {o.notes}</> : ''}{o.deliveryPhone ? <><br />رقم الدليفري: <span dir="ltr">{o.deliveryPhone}</span></> : ''}</p>
-                      <p className="text-slate-500 mt-2">تاريخ الطلب: {new Date(o.createdAt).toLocaleString('ar')}</p>
-                    </div>
-                    <div>
-                      <b className="text-slate-700">المنتجات:</b>
-                      {o.items.map((i, idx) => <p key={idx} className="text-slate-500 py-0.5">{i.name}{i.variant ? ` (${i.variant})` : ''} × {i.qty} — ₪{i.price * i.qty}</p>)}
-                      <p className="font-bold text-slate-700 mt-1">المجموع الفرعي ₪{o.subtotal} • التوصيل ₪{o.deliveryFee || 0}{o.discount ? ` • خصم ₪${o.discount}` : ''} • <span className="text-sky-600">الإجمالي ₪{o.total}</span></p>
-                    </div>
-                  </div>
-                  {/* التحقق من الدفع */}
-                  <div className="mt-4 bg-white rounded-2xl border border-sky-100 p-4">
-                    <b className="text-slate-700">التحقق من الدفع — {o.paymentMethod === 'bank' ? 'بنك فلسطين' : 'محفظة PalPay'}</b>
-                    {o.receipt ? (
-                      <div className="mt-2">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={o.receipt} alt="إيصال التحويل" className="w-40 h-40 object-cover rounded-2xl border border-sky-100" />
-                      </div>
-                    ) : (
-                      <p className="text-slate-500 mt-2">بدون صورة إيصال — بيانات التحويل البديلة:</p>
-                    )}
-                    {(o.transferName || o.transferAmount != null) && (
-                      <p className="text-slate-600 mt-1">حوّلت باسم: <b>{o.transferName || '—'}</b> • المبلغ: <b>₪{o.transferAmount ?? '—'}</b> {o.transferAmount === o.total ? <span className="text-emerald-600 font-bold">✓ يطابق الإجمالي</span> : <span className="text-amber-600 font-bold">⚠️ لا يطابق الإجمالي (₪{o.total})</span>}</p>
-                    )}
-                    <div className="flex flex-wrap gap-2 mt-3">
-                      <button onClick={() => { updateOrderStatus(o.id, 'preparing'); showToast('تم قبول الدفع — الطلب قيد التجهيز ✓'); }} className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-4 py-2 rounded-full text-sm">✓ قبول الدفع وتجهيز الطلب</button>
-                      {o.status === 'preparing' && (
-                        <button onClick={() => { changeStatus(o, 'out_for_delivery'); showToast('الطلب في الطريق إليك 🚚'); }} className="bg-sky-500 hover:bg-sky-600 text-white font-bold px-4 py-2 rounded-full text-sm">🚚 في الطريق إليك</button>
-                      )}
-                      <button onClick={() => { if (confirm('رفض الطلب وإلغاؤه؟')) { updateOrderStatus(o.id, 'cancelled'); showToast('تم إلغاء الطلب'); } }} className="bg-rose-500 hover:bg-rose-600 text-white font-bold px-4 py-2 rounded-full text-sm">✕ رفض / إلغاء الطلب</button>
-                    </div>
-                  </div>
-                  {/* بيانات الدليفري — تُملأ عند خروج الطلب مع الدليفري */}
-                  <div className="mt-3 bg-white rounded-2xl border border-sky-100 p-4">
-                    <b className="text-slate-700">بيانات الدليفري</b>
-                    <div className="flex flex-wrap gap-2 mt-2">
-                      <label className="flex flex-col gap-1 text-xs font-bold text-slate-500">
-                        رقم الدليفري
-                        <input type="tel" dir="ltr" value={(deliveryInfo[o.id] || {}).phone ?? ''} onChange={(e) => setDeliveryInfo((p) => ({ ...p, [o.id]: { ...(p[o.id] || { phone: '', cost: '' }), phone: e.target.value } }))} placeholder="059XXXXXXX" className={inputCls + ' !w-44'} />
-                      </label>
-                      <label className="flex flex-col gap-1 text-xs font-bold text-slate-500">
-                        تكلفة الشحن (₪)
-                        <input type="number" min="0" dir="ltr" value={(deliveryInfo[o.id] || {}).cost ?? ''} onChange={(e) => setDeliveryInfo((p) => ({ ...p, [o.id]: { ...(p[o.id] || { phone: '', cost: '' }), cost: e.target.value } }))} placeholder="مثال: 10" className={inputCls + ' !w-32'} />
-                      </label>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-2">تُحفظ هاتان القيمتان على الطلب عند اختيار «في الطريق إليك»، وتُضافان لرسالة الـ SMS إن وُجدتا. إن تركتهما فارغتين تُرسل الرسالة بدونهما.</p>
-                    {o.status === 'preparing' && (
-                      <button
-                        onClick={() => notifyBuyer(o)}
-                        disabled={!!notifying[o.id] || !!notified[o.id] || !!o.smsSent}
-                        className="mt-3 w-full bg-emerald-500 hover:bg-emerald-600 disabled:bg-slate-300 text-white font-black px-4 py-3 rounded-full text-base"
-                      >
-                        {notifying[o.id] ? 'جارٍ الإبلاغ…' : (notified[o.id] || o.smsSent) ? '✓ تم الإبلاغ' : '📩 أبلغ المشتري'}
-                      </button>
-                    )}
-                    {o.status === 'preparing' && !(notified[o.id] || o.smsSent) && (
-                      <p className="text-xs text-slate-400 mt-2">اضغطي الزر فيُرسل للزبونة رسالة SMS بأن طلبها في الطريق إليك (بمحتوى الطلب وتكلفة الشحن ورقم الدليفري إن كتبتِهما)، ثم تتحول حالة الطلب تلقائياً إلى «في الطريق إليك». إن فشل الإرسال لا تتغير الحالة، وتظهر هنا ملاحظة بالسبب.</p>
-                    )}
-                  </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-slate-700 text-sm">تغيير الحالة:</span>
-                    <select value={o.status} onChange={(e) => { changeStatus(o, e.target.value); showToast('تم تحديث حالة الطلب — تتبع الزبونة تحدّث ✓'); }} className={inputCls + ' !w-48'}>
-                      {ORDER_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select>
-                    <label className="flex items-center gap-1.5 text-sm font-bold text-slate-600 cursor-pointer">
-                      <input type="checkbox" checked={!!sendSms[o.id]} onChange={(e) => setSendSms((p) => ({ ...p, [o.id]: e.target.checked }))} className="w-4 h-4 accent-sky-500" />
-                      📩 أرسل SMS للمشتري
-                    </label>
-                    <span className="text-xs text-slate-400">تغيير الحالة يحدّث صفحة تتبع الزبونة فوراً. «في الطريق إليك» خطوة اختيارية — يمكنك الانتقال من «تجهيز» إلى «تم التوصيل» مباشرة. الرسالة تُرسل فقط عند تفعيل «أرسل SMS للمشتري» قبل اختيار «في الطريق إليك». رقم الدليفري وتكلفة الشحن اختياريان ويُضافان للرسالة إن كتبتهما.</span>
-                  </div>
-                  {smsNote[o.id] && <p className="mt-2 text-sm font-bold text-slate-600">{smsNote[o.id]}</p>}
-                </div>
-              )}
-            </div>
-          ))}
         </div>
       </div>
     );
@@ -907,4 +681,241 @@ export default function AdminPage() {
       </div>
     );
   }
+}
+
+// ---------- 4. الطلبات ----------
+function OrdersSection() {
+  // يعيش على مستوى الملف (وليس داخل AdminPage) حتى تبقى هويته
+  // ثابتة بين عمليات إعادة الرسم — وإلا كان React يفكّ تركيب القسم
+  // كاملاً عند كل تحديث للمتجر فتنهار البطاقة المفتوحة ويقفز التمرير للأعلى.
+  const { orders, updateOrderStatus, showToast } = useStore();
+  const [filter, setFilter] = useState('all');
+  const [openId, setOpenId] = useState(null);
+  const [smsNote, setSmsNote] = useState({});
+  // خانة «أرسل SMS للمشتري» لكل طلب — غير مفعّلة افتراضياً،
+  // والرسالة تُرسل فقط إذا فعّلها الأدمن بنفسه لذلك الطلب.
+  const [sendSms, setSendSms] = useState({});
+  // بيانات الدليفري لكل طلب — تُعبأ عند خروج الطلب، وتُحفظ عليه.
+  // رقم الدليفري اختياري، وتكلفة الشحن تُعبأ مسبقاً من رسوم التوصيل
+  // المسجلة على الطلب إن وُجدت، ويمكن تعديلها أو تركها فارغة.
+  const [deliveryInfo, setDeliveryInfo] = useState({});
+  // زر «📩 أبلغ المشتري»: طلب قيد الإبلاغ الآن + طلبات تم إبلاغ
+  // مشتريها بنجاح (لمنع إرسال الرسالة مرتين لنفس الطلب بالخطأ).
+  const [notifying, setNotifying] = useState({});
+  const [notified, setNotified] = useState({});
+  // مرجع لقسم «بيانات الدليفري» في تفاصيل الطلب المفتوح — بعد قبول
+  // الدفع نمرّر العرض إليه تلقائياً ليكون الإجراء التالي أمام الأدمن.
+  const deliveryRef = useRef(null);
+  const seedDeliveryInfo = (o) => {
+    setDeliveryInfo((p) => (p[o.id] ? p : {
+      ...p,
+      [o.id]: {
+        phone: o.deliveryPhone || '',
+        cost: o.shippingCost != null ? String(o.shippingCost) : (o.deliveryFee ? String(o.deliveryFee) : ''),
+      },
+    }));
+  };
+  const list = orders.filter((o) => filter === 'all' || o.status === filter);
+  const open = orders.find((o) => o.id === openId);
+  // تغيير الحالة + إرسال SMS (اختياري) عند «في الطريق إليك».
+  // «في الطريق إليك» خطوة اختيارية: يمكن الانتقال من «تجهيز» إلى
+  // «تم التوصيل» مباشرة دون المرور بها، فلا يوجد تسلسل إجباري.
+  // الإرسال لا يوقف تحديث الحالة أبداً: إن فشل أو كان Twilio غير مضبوط،
+  // يبقى الطلب بالحالة الجديدة وتظهر ملاحظة واضحة فقط.
+  const changeStatus = async (o, status) => {
+    // عند «في الطريق إليك»: احفظ بيانات الدليفري على الطلب أولاً
+    // (حتى لو لم تُفعّل خانة الـ SMS — الحفظ مستقل عن الإرسال).
+    let extra;
+    if (status === 'out_for_delivery') {
+      const info = deliveryInfo[o.id] || {};
+      const phone = String(info.phone || '').trim();
+      const costNum = info.cost === '' || info.cost == null ? null : Number(info.cost);
+      extra = {
+        deliveryPhone: phone,
+        shippingCost: Number.isFinite(costNum) && costNum > 0 ? costNum : null,
+      };
+    }
+    updateOrderStatus(o.id, status, extra);
+    if (status !== 'out_for_delivery' || !sendSms[o.id]) return;
+    setSmsNote((p) => ({ ...p, [o.id]: 'جارٍ إرسال رسالة SMS للزبونة…' }));
+    try {
+      const itemsSummary = (o.items || []).map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ''} × ${i.qty}`).join('، ');
+      const res = await fetch('/api/send-sms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          to: o.phone, orderNumber: o.number, items: itemsSummary,
+          shippingCost: extra?.shippingCost, deliveryPhone: extra?.deliveryPhone,
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        setSmsNote((p) => ({ ...p, [o.id]: '✓ تم إرسال رسالة SMS للزبونة بأن الطلب في الطريق إليك' }));
+        setSendSms((p) => ({ ...p, [o.id]: false }));
+        showToast('تم إرسال SMS للزبونة ✓');
+      } else if (data.error === 'sms_not_configured') {
+        setSmsNote((p) => ({ ...p, [o.id]: '⚠️ لم تُرسل الرسالة — Twilio غير مضبوط بعد (أضيفي مفاتيح Twilio في إعدادات الاستضافة لتفعيل الإرسال). تم تحديث حالة الطلب فقط.' }));
+      } else {
+        setSmsNote((p) => ({ ...p, [o.id]: '⚠️ تعذّر إرسال الرسالة — تم تحديث حالة الطلب فقط.' }));
+      }
+    } catch {
+      setSmsNote((p) => ({ ...p, [o.id]: '⚠️ تعذّر إرسال الرسالة — تم تحديث حالة الطلب فقط.' }));
+    }
+  };
+  // زر «📩 أبلغ المشتري» — الإبلاغ أولاً، ثم النقل تلقائياً:
+  // يحفظ بيانات الدليفري، يرسل الـ SMS، وإن نجح فقط يغيّر الحالة
+  // إلى «في الطريق إليك». إن فشل الإرسال (Twilio غير مضبوط، أو خطأ
+  // شبكة، أو خطأ من الـ API) لا تتغير الحالة إطلاقاً، وتظهر ملاحظة
+  // واضحة بالسبب حتى يعرف الأدمن أن المشتري لم يُبلَّغ ويمكنه إعادة
+  // المحاولة. (عكس مسار القائمة المنسدلة، حيث تغيير الحالة لا يتوقف
+  // أبداً على الـ SMS.)
+  const notifyBuyer = async (o) => {
+    if (notifying[o.id] || notified[o.id] || o.smsSent) return;
+    const info = deliveryInfo[o.id] || {};
+    const phone = String(info.phone || '').trim();
+    const costNum = info.cost === '' || info.cost == null ? null : Number(info.cost);
+    const extra = {
+      deliveryPhone: phone,
+      shippingCost: Number.isFinite(costNum) && costNum > 0 ? costNum : null,
+    };
+    // 1) احفظ بيانات الدليفري على الطلب أولاً (دون تغيير الحالة).
+    updateOrderStatus(o.id, o.status, extra);
+    setNotifying((p) => ({ ...p, [o.id]: true }));
+    setSmsNote((p) => ({ ...p, [o.id]: 'جارٍ إرسال رسالة SMS للمشتري…' }));
+    try {
+      const itemsSummary = (o.items || []).map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ''} × ${i.qty}`).join('، ');
+      const res = await fetch('/api/send-sms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          to: o.phone, orderNumber: o.number, items: itemsSummary,
+          shippingCost: extra.shippingCost, deliveryPhone: extra.deliveryPhone,
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        // 2) نجح الإرسال → انقل الطلب إلى «في الطريق إليك» تلقائياً،
+        // وعلّمه كمُبلَّغ حتى لا يُرسل له مرتين بالخطأ.
+        updateOrderStatus(o.id, 'out_for_delivery', { ...extra, smsSent: true });
+        setNotified((p) => ({ ...p, [o.id]: true }));
+        setSmsNote((p) => ({ ...p, [o.id]: '✓ تم إبلاغ المشتري — الطلب الآن في الطريق إليك' }));
+        showToast('تم إبلاغ المشتري ✓ — الطلب في الطريق إليك');
+      } else if (data.error === 'sms_not_configured') {
+        setSmsNote((p) => ({ ...p, [o.id]: '⚠️ لم تُرسل الرسالة — Twilio غير مضبوط بعد (أضيفي مفاتيح Twilio في إعدادات الاستضافة لتفعيل الإرسال). بقيت حالة الطلب «قيد التجهيز» — أبلغي المشتري بعد ضبط Twilio.' }));
+      } else {
+        setSmsNote((p) => ({ ...p, [o.id]: '⚠️ تعذّر إرسال الرسالة — بقيت حالة الطلب «قيد التجهيز». جرّبي مجدداً.' }));
+      }
+    } catch {
+      setSmsNote((p) => ({ ...p, [o.id]: '⚠️ تعذّر إرسال الرسالة — تحققي من الاتصال وجرّبي مجدداً. بقيت حالة الطلب «قيد التجهيز».' }));
+    } finally {
+      setNotifying((p) => ({ ...p, [o.id]: false }));
+    }
+  };
+  return (
+    <div className="bg-white rounded-3xl border border-sky-100 p-5 shadow-sm">
+      <h2 className="font-black text-slate-700 text-lg">الطلبات ({orders.length})</h2>
+      <div className="flex gap-2 mt-3 overflow-x-auto pb-1">
+        <button onClick={() => setFilter('all')} className={`px-4 py-1.5 rounded-full text-sm font-bold whitespace-nowrap ${filter === 'all' ? 'bg-sky-500 text-white' : 'bg-sky-50 text-slate-600'}`}>الكل</button>
+        {ORDER_STATUSES.map((s) => (
+          <button key={s.id} onClick={() => setFilter(s.id)} className={`px-4 py-1.5 rounded-full text-sm font-bold whitespace-nowrap ${filter === s.id ? 'bg-sky-500 text-white' : 'bg-sky-50 text-slate-600'}`}>{s.name} ({orders.filter((o) => o.status === s.id).length})</button>
+        ))}
+      </div>
+
+      {list.length === 0 && <p className="text-center text-slate-400 py-8">لا توجد طلبات هنا بعد</p>}
+      <div className="mt-3 space-y-2">
+        {list.map((o) => (
+          <div key={o.id} className="border border-sky-100 rounded-3xl overflow-hidden">
+            <button onClick={() => { const opening = openId !== o.id; if (opening) seedDeliveryInfo(o); setOpenId(opening ? o.id : null); }} className="w-full flex flex-wrap items-center gap-3 px-4 py-3 text-right hover:bg-sky-50/50">
+              <span className="font-black text-sky-600" dir="ltr">{o.number}</span>
+              <span className="font-bold text-slate-700">{o.name}</span>
+              <span className="text-sm text-slate-400">{o.area} • {o.items.length} منتج</span>
+              <span className="font-black text-slate-700 mr-auto">₪{o.total}</span>
+              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-sky-100 text-sky-700">{(ORDER_STATUSES.find((s) => s.id === o.status) || {}).name}</span>
+            </button>
+            {openId === o.id && (
+              <div className="border-t border-sky-100 p-4 bg-sky-50/40 text-sm">
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <b className="text-slate-700">بيانات الزبونة:</b>
+                    <p className="text-slate-500 mt-1 leading-relaxed">{o.name}<br />جوال: <span dir="ltr">{o.phone}</span><br />{o.area} — {o.address}{o.notes ? <><br />ملاحظات: {o.notes}</> : ''}{o.deliveryPhone ? <><br />رقم الدليفري: <span dir="ltr">{o.deliveryPhone}</span></> : ''}</p>
+                    <p className="text-slate-500 mt-2">تاريخ الطلب: {new Date(o.createdAt).toLocaleString('ar')}</p>
+                  </div>
+                  <div>
+                    <b className="text-slate-700">المنتجات:</b>
+                    {o.items.map((i, idx) => <p key={idx} className="text-slate-500 py-0.5">{i.name}{i.variant ? ` (${i.variant})` : ''} × {i.qty} — ₪{i.price * i.qty}</p>)}
+                    <p className="font-bold text-slate-700 mt-1">المجموع الفرعي ₪{o.subtotal} • التوصيل ₪{o.deliveryFee || 0}{o.discount ? ` • خصم ₪${o.discount}` : ''} • <span className="text-sky-600">الإجمالي ₪{o.total}</span></p>
+                  </div>
+                </div>
+                {/* التحقق من الدفع */}
+                <div className="mt-4 bg-white rounded-2xl border border-sky-100 p-4">
+                  <b className="text-slate-700">التحقق من الدفع — {o.paymentMethod === 'bank' ? 'بنك فلسطين' : 'محفظة PalPay'}</b>
+                  {o.receipt ? (
+                    <div className="mt-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={o.receipt} alt="إيصال التحويل" className="w-40 h-40 object-cover rounded-2xl border border-sky-100" />
+                    </div>
+                  ) : (
+                    <p className="text-slate-500 mt-2">بدون صورة إيصال — بيانات التحويل البديلة:</p>
+                  )}
+                  {(o.transferName || o.transferAmount != null) && (
+                    <p className="text-slate-600 mt-1">حوّلت باسم: <b>{o.transferName || '—'}</b> • المبلغ: <b>₪{o.transferAmount ?? '—'}</b> {o.transferAmount === o.total ? <span className="text-emerald-600 font-bold">✓ يطابق الإجمالي</span> : <span className="text-amber-600 font-bold">⚠️ لا يطابق الإجمالي (₪{o.total})</span>}</p>
+                  )}
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {o.status === 'new' ? (
+                      <button onClick={() => { updateOrderStatus(o.id, 'preparing'); showToast('تم قبول الدفع — الطلب قيد التجهيز ✓'); setTimeout(() => deliveryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 200); }} className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-4 py-2 rounded-full text-sm">✓ قبول الدفع وتجهيز الطلب</button>
+                    ) : (o.status === 'preparing' || o.status === 'out_for_delivery' || o.status === 'delivered') ? (
+                      <span className="bg-emerald-100 text-emerald-700 font-bold px-4 py-2 rounded-full text-sm inline-flex items-center">✓ مقبول — جاري التجهيز</span>
+                    ) : null}
+                    {o.status === 'preparing' && (
+                      <button onClick={() => { changeStatus(o, 'out_for_delivery'); showToast('الطلب في الطريق إليك 🚚'); }} className="bg-sky-500 hover:bg-sky-600 text-white font-bold px-4 py-2 rounded-full text-sm">🚚 في الطريق إليك</button>
+                    )}
+                    <button onClick={() => { if (confirm('رفض الطلب وإلغاؤه؟')) { updateOrderStatus(o.id, 'cancelled'); showToast('تم إلغاء الطلب'); } }} className="bg-rose-500 hover:bg-rose-600 text-white font-bold px-4 py-2 rounded-full text-sm">✕ رفض / إلغاء الطلب</button>
+                  </div>
+                </div>
+                {/* بيانات الدليفري — تُملأ عند خروج الطلب مع الدليفري */}
+                <div ref={deliveryRef} className="mt-3 bg-white rounded-2xl border border-sky-100 p-4">
+                  <b className="text-slate-700">بيانات الدليفري</b>
+                  <div className="flex flex-wrap gap-2 mt-2">
+                    <label className="flex flex-col gap-1 text-xs font-bold text-slate-500">
+                      رقم الدليفري
+                      <input type="tel" dir="ltr" value={(deliveryInfo[o.id] || {}).phone ?? ''} onChange={(e) => setDeliveryInfo((p) => ({ ...p, [o.id]: { ...(p[o.id] || { phone: '', cost: '' }), phone: e.target.value } }))} placeholder="059XXXXXXX" className={inputCls + ' !w-44'} />
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs font-bold text-slate-500">
+                      تكلفة الشحن (₪)
+                      <input type="number" min="0" dir="ltr" value={(deliveryInfo[o.id] || {}).cost ?? ''} onChange={(e) => setDeliveryInfo((p) => ({ ...p, [o.id]: { ...(p[o.id] || { phone: '', cost: '' }), cost: e.target.value } }))} placeholder="مثال: 10" className={inputCls + ' !w-32'} />
+                    </label>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-2">تُحفظ هاتان القيمتان على الطلب عند اختيار «في الطريق إليك»، وتُضافان لرسالة الـ SMS إن وُجدتا. إن تركتهما فارغتين تُرسل الرسالة بدونهما.</p>
+                  {o.status === 'preparing' && (
+                    <button
+                      onClick={() => notifyBuyer(o)}
+                      disabled={!!notifying[o.id] || !!notified[o.id] || !!o.smsSent}
+                      className="mt-3 w-full bg-emerald-500 hover:bg-emerald-600 disabled:bg-slate-300 text-white font-black px-4 py-3 rounded-full text-base"
+                    >
+                      {notifying[o.id] ? 'جارٍ الإبلاغ…' : (notified[o.id] || o.smsSent) ? '✓ تم الإبلاغ' : '📩 أبلغ المشتري'}
+                    </button>
+                  )}
+                  {o.status === 'preparing' && !(notified[o.id] || o.smsSent) && (
+                    <p className="text-xs text-slate-400 mt-2">اضغطي الزر فيُرسل للزبونة رسالة SMS بأن طلبها في الطريق إليك (بمحتوى الطلب وتكلفة الشحن ورقم الدليفري إن كتبتِهما)، ثم تتحول حالة الطلب تلقائياً إلى «في الطريق إليك». إن فشل الإرسال لا تتغير الحالة، وتظهر هنا ملاحظة بالسبب.</p>
+                  )}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-slate-700 text-sm">تغيير الحالة:</span>
+                  <select value={o.status} onChange={(e) => { changeStatus(o, e.target.value); showToast('تم تحديث حالة الطلب — تتبع الزبونة تحدّث ✓'); }} className={inputCls + ' !w-48'}>
+                    {ORDER_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                  <label className="flex items-center gap-1.5 text-sm font-bold text-slate-600 cursor-pointer">
+                    <input type="checkbox" checked={!!sendSms[o.id]} onChange={(e) => setSendSms((p) => ({ ...p, [o.id]: e.target.checked }))} className="w-4 h-4 accent-sky-500" />
+                    📩 أرسل SMS للمشتري
+                  </label>
+                  <span className="text-xs text-slate-400">تغيير الحالة يحدّث صفحة تتبع الزبونة فوراً. «في الطريق إليك» خطوة اختيارية — يمكنك الانتقال من «تجهيز» إلى «تم التوصيل» مباشرة. الرسالة تُرسل فقط عند تفعيل «أرسل SMS للمشتري» قبل اختيار «في الطريق إليك». رقم الدليفري وتكلفة الشحن اختياريان ويُضافان للرسالة إن كتبتهما.</span>
+                </div>
+                {smsNote[o.id] && <p className="mt-2 text-sm font-bold text-slate-600">{smsNote[o.id]}</p>}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
