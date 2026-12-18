@@ -290,6 +290,19 @@ export default function AdminPage() {
     // خانة «أرسل SMS للمشتري» لكل طلب — غير مفعّلة افتراضياً،
     // والرسالة تُرسل فقط إذا فعّلها الأدمن بنفسه لذلك الطلب.
     const [sendSms, setSendSms] = useState({});
+    // بيانات الدليفري لكل طلب — تُعبأ عند خروج الطلب، وتُحفظ عليه.
+    // رقم الدليفري اختياري، وتكلفة الشحن تُعبأ مسبقاً من رسوم التوصيل
+    // المسجلة على الطلب إن وُجدت، ويمكن تعديلها أو تركها فارغة.
+    const [deliveryInfo, setDeliveryInfo] = useState({});
+    const seedDeliveryInfo = (o) => {
+      setDeliveryInfo((p) => (p[o.id] ? p : {
+        ...p,
+        [o.id]: {
+          phone: o.deliveryPhone || '',
+          cost: o.shippingCost != null ? String(o.shippingCost) : (o.deliveryFee ? String(o.deliveryFee) : ''),
+        },
+      }));
+    };
     const list = orders.filter((o) => filter === 'all' || o.status === filter);
     const open = orders.find((o) => o.id === openId);
     // تغيير الحالة + إرسال SMS (اختياري) عند «في الطريق إليك».
@@ -298,14 +311,30 @@ export default function AdminPage() {
     // الإرسال لا يوقف تحديث الحالة أبداً: إن فشل أو كان Twilio غير مضبوط،
     // يبقى الطلب بالحالة الجديدة وتظهر ملاحظة واضحة فقط.
     const changeStatus = async (o, status) => {
-      updateOrderStatus(o.id, status);
+      // عند «في الطريق إليك»: احفظ بيانات الدليفري على الطلب أولاً
+      // (حتى لو لم تُفعّل خانة الـ SMS — الحفظ مستقل عن الإرسال).
+      let extra;
+      if (status === 'out_for_delivery') {
+        const info = deliveryInfo[o.id] || {};
+        const phone = String(info.phone || '').trim();
+        const costNum = info.cost === '' || info.cost == null ? null : Number(info.cost);
+        extra = {
+          deliveryPhone: phone,
+          shippingCost: Number.isFinite(costNum) && costNum > 0 ? costNum : null,
+        };
+      }
+      updateOrderStatus(o.id, status, extra);
       if (status !== 'out_for_delivery' || !sendSms[o.id]) return;
       setSmsNote((p) => ({ ...p, [o.id]: 'جارٍ إرسال رسالة SMS للزبونة…' }));
       try {
+        const itemsSummary = (o.items || []).map((i) => `${i.name}${i.variant ? ` (${i.variant})` : ''} × ${i.qty}`).join('، ');
         const res = await fetch('/api/send-sms', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ to: o.phone, orderNumber: o.number })
+          body: JSON.stringify({
+            to: o.phone, orderNumber: o.number, items: itemsSummary,
+            shippingCost: extra?.shippingCost, deliveryPhone: extra?.deliveryPhone,
+          })
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.ok) {
@@ -335,7 +364,7 @@ export default function AdminPage() {
         <div className="mt-3 space-y-2">
           {list.map((o) => (
             <div key={o.id} className="border border-sky-100 rounded-3xl overflow-hidden">
-              <button onClick={() => setOpenId(openId === o.id ? null : o.id)} className="w-full flex flex-wrap items-center gap-3 px-4 py-3 text-right hover:bg-sky-50/50">
+              <button onClick={() => { const opening = openId !== o.id; if (opening) seedDeliveryInfo(o); setOpenId(opening ? o.id : null); }} className="w-full flex flex-wrap items-center gap-3 px-4 py-3 text-right hover:bg-sky-50/50">
                 <span className="font-black text-sky-600" dir="ltr">{o.number}</span>
                 <span className="font-bold text-slate-700">{o.name}</span>
                 <span className="text-sm text-slate-400">{o.area} • {o.items.length} منتج</span>
@@ -347,7 +376,7 @@ export default function AdminPage() {
                   <div className="grid sm:grid-cols-2 gap-3">
                     <div>
                       <b className="text-slate-700">بيانات الزبونة:</b>
-                      <p className="text-slate-500 mt-1 leading-relaxed">{o.name}<br />جوال: <span dir="ltr">{o.phone}</span><br />{o.area} — {o.address}{o.notes ? <><br />ملاحظات: {o.notes}</> : ''}</p>
+                      <p className="text-slate-500 mt-1 leading-relaxed">{o.name}<br />جوال: <span dir="ltr">{o.phone}</span><br />{o.area} — {o.address}{o.notes ? <><br />ملاحظات: {o.notes}</> : ''}{o.deliveryPhone ? <><br />رقم الدليفري: <span dir="ltr">{o.deliveryPhone}</span></> : ''}</p>
                       <p className="text-slate-500 mt-2">تاريخ الطلب: {new Date(o.createdAt).toLocaleString('ar')}</p>
                     </div>
                     <div>
@@ -378,6 +407,21 @@ export default function AdminPage() {
                       <button onClick={() => { if (confirm('رفض الطلب وإلغاؤه؟')) { updateOrderStatus(o.id, 'cancelled'); showToast('تم إلغاء الطلب'); } }} className="bg-rose-500 hover:bg-rose-600 text-white font-bold px-4 py-2 rounded-full text-sm">✕ رفض / إلغاء الطلب</button>
                     </div>
                   </div>
+                  {/* بيانات الدليفري — تُملأ عند خروج الطلب مع الدليفري */}
+                  <div className="mt-3 bg-white rounded-2xl border border-sky-100 p-4">
+                    <b className="text-slate-700">بيانات الدليفري</b>
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      <label className="flex flex-col gap-1 text-xs font-bold text-slate-500">
+                        رقم الدليفري
+                        <input type="tel" dir="ltr" value={(deliveryInfo[o.id] || {}).phone ?? ''} onChange={(e) => setDeliveryInfo((p) => ({ ...p, [o.id]: { ...(p[o.id] || { phone: '', cost: '' }), phone: e.target.value } }))} placeholder="059XXXXXXX" className={inputCls + ' !w-44'} />
+                      </label>
+                      <label className="flex flex-col gap-1 text-xs font-bold text-slate-500">
+                        تكلفة الشحن (₪)
+                        <input type="number" min="0" dir="ltr" value={(deliveryInfo[o.id] || {}).cost ?? ''} onChange={(e) => setDeliveryInfo((p) => ({ ...p, [o.id]: { ...(p[o.id] || { phone: '', cost: '' }), cost: e.target.value } }))} placeholder="مثال: 10" className={inputCls + ' !w-32'} />
+                      </label>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-2">تُحفظ هاتان القيمتان على الطلب عند اختيار «في الطريق إليك»، وتُضافان لرسالة الـ SMS إن وُجدتا. إن تركتهما فارغتين تُرسل الرسالة بدونهما.</p>
+                  </div>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <span className="font-bold text-slate-700 text-sm">تغيير الحالة:</span>
                     <select value={o.status} onChange={(e) => { changeStatus(o, e.target.value); showToast('تم تحديث حالة الطلب — تتبع الزبونة تحدّث ✓'); }} className={inputCls + ' !w-48'}>
@@ -387,7 +431,7 @@ export default function AdminPage() {
                       <input type="checkbox" checked={!!sendSms[o.id]} onChange={(e) => setSendSms((p) => ({ ...p, [o.id]: e.target.checked }))} className="w-4 h-4 accent-sky-500" />
                       📩 أرسل SMS للمشتري
                     </label>
-                    <span className="text-xs text-slate-400">تغيير الحالة يحدّث صفحة تتبع الزبونة فوراً. «في الطريق إليك» خطوة اختيارية — يمكنك الانتقال من «تجهيز» إلى «تم التوصيل» مباشرة. الرسالة تُرسل فقط عند تفعيل «أرسل SMS للمشتري» قبل اختيار «في الطريق إليك».</span>
+                    <span className="text-xs text-slate-400">تغيير الحالة يحدّث صفحة تتبع الزبونة فوراً. «في الطريق إليك» خطوة اختيارية — يمكنك الانتقال من «تجهيز» إلى «تم التوصيل» مباشرة. الرسالة تُرسل فقط عند تفعيل «أرسل SMS للمشتري» قبل اختيار «في الطريق إليك». رقم الدليفري وتكلفة الشحن اختياريان ويُضافان للرسالة إن كتبتهما.</span>
                   </div>
                   {smsNote[o.id] && <p className="mt-2 text-sm font-bold text-slate-600">{smsNote[o.id]}</p>}
                 </div>

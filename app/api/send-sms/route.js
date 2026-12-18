@@ -18,6 +18,25 @@ export function normalizePalestinianPhone(raw) {
   return p;
 }
 
+// بناء نص الرسالة: محتوى الطلب + تكلفة الشحن + رقم الدليفري (كلٌّ إن وُجد فقط).
+// بلا أي عنصر إضافي يبقى النص القديم كما هو تماماً.
+export function buildSmsBody({ orderNumber, items, shippingCost, deliveryPhone }) {
+  const cost = Number(shippingCost);
+  const hasCost = Number.isFinite(cost) && cost > 0;
+  const hasDelivery = !!(deliveryPhone && String(deliveryPhone).trim());
+  const hasItems = !!(items && String(items).trim());
+  if (!hasItems && !hasCost && !hasDelivery) {
+    return `طلبك من متجر الأماني كوزماتك في الطريق إليك مع الدليفري 🚚 رقم الطلب: ${orderNumber}`;
+  }
+  const parts = [hasItems
+    ? `طلبك (${String(items).trim()}) في الطريق إليك مع الدليفري 🚚`
+    : `طلبك من متجر الأماني كوزماتك في الطريق إليك مع الدليفري 🚚`];
+  if (hasCost) parts.push(`تكلفة الشحن: ₪${cost}`);
+  if (hasDelivery) parts.push(`رقم الدليفري: ${String(deliveryPhone).trim()}`);
+  parts.push(`رقم الطلب: ${orderNumber}`);
+  return parts.join(' — ');
+}
+
 export async function POST(req) {
   const sid = process.env.TWILIO_ACCOUNT_SID;
   const token = process.env.TWILIO_AUTH_TOKEN;
@@ -35,13 +54,13 @@ export async function POST(req) {
   } catch {
     return Response.json({ ok: false, error: 'bad_request' }, { status: 400 });
   }
-  const { to, orderNumber } = data || {};
+  const { to, orderNumber, items, shippingCost, deliveryPhone } = data || {};
   if (!to || !orderNumber) {
     return Response.json({ ok: false, error: 'missing_fields' }, { status: 400 });
   }
 
   const toE164 = normalizePalestinianPhone(to);
-  const body = `طلبك من متجر الأماني كوزماتك في الطريق إليك مع الدليفري 🚚 رقم الطلب: ${orderNumber}`;
+  const body = buildSmsBody({ orderNumber, items, shippingCost, deliveryPhone });
   try {
     const client = twilio(sid, token);
     const msg = await client.messages.create({ to: toE164, from, body });

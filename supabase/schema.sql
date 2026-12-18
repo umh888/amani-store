@@ -74,6 +74,8 @@ create table if not exists orders (
   status text not null default 'new' check (status in ('new','preparing','out_for_delivery','delivered','cancelled')),
   subtotal numeric not null default 0,
   delivery_fee numeric default 0,
+  delivery_phone text default '',
+  shipping_cost numeric,
   discount numeric default 0,
   total numeric not null default 0,
   customer_name text not null,
