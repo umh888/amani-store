@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useStore, storeContact, waLink } from '../../lib/store';
 
@@ -44,6 +44,12 @@ export default function CheckoutPage() {
   const [applied, setApplied] = useState(null);
   const [done, setDone] = useState(null);
   const [busy, setBusy] = useState(false);
+
+  // بعد نجاح الطلب تتبدّل الصفحة كلها لشاشة التأكيد على نفس الرابط —
+  // نرجّع التمرير لفوق حتى يشوف الزبون التأكيد ورقم الطلب، مش الفوتر.
+  useEffect(() => {
+    if (done) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [done]);
 
   const areaObj = settings.deliveryAreas.find((a) => a.id === area);
   const deliveryFee = areaObj && areaObj.fee != null ? areaObj.fee : 0;
