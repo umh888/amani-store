@@ -46,9 +46,6 @@ export default function ContactPage() {
               <span><span className="font-bold text-slate-700 block">هاتف</span><span className="text-sm text-slate-500" dir="ltr">{settings.phone}</span></span>
             </a>
           )}
-          {!settings.whatsapp && !settings.instagram && !settings.phone && (
-            <p className="text-center text-slate-400 text-sm bg-sky-50 rounded-3xl p-5">بيانات التواصل تُضاف من لوحة الإدارة ← الإعدادات (واتساب، إنستغرام، هاتف).</p>
-          )}
         </div>
         <p className="text-xs text-slate-400 text-center mt-6">أوقات الرد: يومياً — بنرد بأسرع وقت ممكن 💙</p>
       </div>

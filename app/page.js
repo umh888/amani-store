@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useStore } from '../lib/store';
 import ProductCard from '../components/ProductCard';
-import NewsletterBox from '../components/NewsletterBox';
 
 export default function HomePage() {
   const { products, categories, settings, mysteryBox } = useStore();
@@ -30,12 +29,12 @@ export default function HomePage() {
       {/* الأقسام */}
       <section className="max-w-6xl mx-auto px-4 mt-10">
         <h2 className="text-xl font-black text-slate-700 mb-4">تسوّقي حسب القسم</h2>
-        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
+        <div className="flex flex-wrap justify-center gap-3">
           {categories.filter((c) => products.some((p) => p.category === c.id)).map((c) => {
             const count = products.filter((p) => p.category === c.id).length;
             const soon = count === 0;
             return (
-              <Link key={c.id} href={`/shop?cat=${c.id}`} className="relative bg-white rounded-3xl border border-sky-100 p-4 text-center shadow-sm hover:shadow-md transition">
+              <Link key={c.id} href={`/shop?cat=${c.id}`} className="relative bg-white rounded-3xl border border-sky-100 p-4 text-center shadow-sm hover:shadow-md transition w-[31%] sm:w-[23%] md:w-[13%] shrink-0">
                 <div className="text-4xl mb-2">{c.emoji}</div>
                 <div className="font-bold text-sm text-slate-700">{c.name}</div>
                 <div className="text-xs text-slate-400 mt-0.5">{soon ? 'قريباً' : `${count} منتج`}</div>
@@ -80,10 +79,7 @@ export default function HomePage() {
         </section>
       ))}
 
-      {/* القائمة البريدية */}
-      <section className="max-w-6xl mx-auto px-4 mt-12">
-        <NewsletterBox />
-      </section>
+      {/* القائمة البريدية — في التذييل، تظهر مرة واحدة في كل الصفحات */}
 
       {/* البوكس الغامض */}
       <section className="max-w-6xl mx-auto px-4 mt-12">

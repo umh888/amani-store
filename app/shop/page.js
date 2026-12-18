@@ -49,7 +49,7 @@ function ShopInner() {
         </select>
       </div>
 
-      <div className="mt-4 flex gap-2 overflow-x-auto pb-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         <button onClick={() => setCat('all')} className={`whitespace-nowrap px-4 py-2 rounded-full text-sm font-bold ${cat === 'all' ? 'bg-sky-500 text-white' : 'bg-white border border-sky-200 text-slate-600'}`}>
           الكل ({countFor('all')})
         </button>

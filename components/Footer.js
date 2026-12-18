@@ -33,9 +33,6 @@ export default function Footer() {
             {settings.instagram && <li>📸 إنستغرام: <span dir="ltr">@{settings.instagram}</span></li>}
             {settings.whatsapp && <li>💬 واتساب: <span dir="ltr">{settings.whatsapp}</span></li>}
             {settings.phone && <li>📞 هاتف: <span dir="ltr">{settings.phone}</span></li>}
-            {!settings.instagram && !settings.whatsapp && !settings.phone && (
-              <li>أضيفي بيانات التواصل من لوحة الإدارة ← الإعدادات.</li>
-            )}
           </ul>
         </div>
       </div>

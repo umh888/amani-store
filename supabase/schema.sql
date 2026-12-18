@@ -216,9 +216,9 @@ create policy "public upload receipts" on storage.objects for insert with check 
 
 insert into categories (id, name, emoji, is_soon, sort_order) values ('makeup', 'مكياج', '💄', false, 0) on conflict (id) do update set name = excluded.name, emoji = excluded.emoji, sort_order = excluded.sort_order;
 insert into categories (id, name, emoji, is_soon, sort_order) values ('skincare', 'العناية بالبشرة', '🧴', false, 1) on conflict (id) do update set name = excluded.name, emoji = excluded.emoji, sort_order = excluded.sort_order;
-insert into categories (id, name, emoji, is_soon, sort_order) values ('hair', 'منتجات الشعر', '💇‍♀️', false, 2) on conflict (id) do update set name = excluded.name, emoji = excluded.emoji, sort_order = excluded.sort_order;
+insert into categories (id, name, emoji, is_soon, sort_order) values ('hair', 'منتجات الشعر', '💇', false, 2) on conflict (id) do update set name = excluded.name, emoji = excluded.emoji, sort_order = excluded.sort_order;
 insert into categories (id, name, emoji, is_soon, sort_order) values ('personal', 'العناية الشخصية', '🪥', false, 3) on conflict (id) do update set name = excluded.name, emoji = excluded.emoji, sort_order = excluded.sort_order;
-insert into categories (id, name, emoji, is_soon, sort_order) values ('body', 'منتجات الجسم', '🧖‍♀️', false, 4) on conflict (id) do update set name = excluded.name, emoji = excluded.emoji, sort_order = excluded.sort_order;
+insert into categories (id, name, emoji, is_soon, sort_order) values ('body', 'منتجات الجسم', '🧖', false, 4) on conflict (id) do update set name = excluded.name, emoji = excluded.emoji, sort_order = excluded.sort_order;
 insert into categories (id, name, emoji, is_soon, sort_order) values ('perfumes', 'عطور', '🌸', false, 5) on conflict (id) do update set name = excluded.name, emoji = excluded.emoji, sort_order = excluded.sort_order;
 insert into categories (id, name, emoji, is_soon, sort_order) values ('accessories', 'إكسسوارات', '👜', false, 6) on conflict (id) do update set name = excluded.name, emoji = excluded.emoji, sort_order = excluded.sort_order;
 insert into categories (id, name, emoji, is_soon, sort_order) values ('mugs', 'اكواب', '☕', false, 7) on conflict (id) do update set name = excluded.name, emoji = excluded.emoji, sort_order = excluded.sort_order;

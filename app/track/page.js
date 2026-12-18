@@ -96,7 +96,7 @@ function TrackInner() {
 
 export default function TrackPage() {
   return (
-    <Suspense fallback={<div className="text-center py-16 text-slate-400">...</div>}>
+    <Suspense fallback={<div className="text-center py-16 text-slate-400">جارٍ تحميل صفحة التتبع…</div>}>
       <TrackInner />
     </Suspense>
   );
