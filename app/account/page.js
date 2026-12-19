@@ -39,6 +39,9 @@ export default function AccountPage() {
           <div className="text-5xl mb-3">👤</div>
           <h1 className="text-2xl font-black text-slate-700">أهلاً فيكِ بالأماني</h1>
           <p className="text-slate-400 text-sm mt-2 leading-relaxed">ادخلي مرة وحدة، وكل ما ترجعي بتلاقي حسابك مستنيكِ — نقاطك وطلباتك محفوظة.</p>
+          <div className="mt-4 bg-amber-50 border border-amber-100 rounded-2xl p-3 text-sm font-bold text-amber-700">
+            🎁 أنشئي ملفك الشخصي واحصلي على خصم ₪{settings.profileReward ?? 1} من التوصيل — بيخصم تلقائياً من أول طلب فيه رسوم توصيل
+          </div>
           <button onClick={google} disabled={busy} className="w-full mt-6 bg-white border-2 border-slate-200 hover:border-sky-400 font-bold text-slate-700 py-3.5 rounded-full flex items-center justify-center gap-2">
             <span className="text-xl">G</span> المتابعة مع Google
           </button>
@@ -82,6 +85,14 @@ export default function AccountPage() {
           </div>
         </div>
       </div>
+
+      {user.profileRewardUsed !== undefined && (
+        <div className={`mt-3 rounded-3xl p-4 text-sm font-bold text-center ${user.profileRewardUsed === false ? 'bg-emerald-50 border border-emerald-100 text-emerald-700' : 'bg-slate-50 border border-slate-100 text-slate-500'}`}>
+          {user.profileRewardUsed === false
+            ? `🎁 خصم ملفك الشخصي: ₪${settings.profileReward ?? 1} من التوصيل — متاح ✓ بيتطبق تلقائياً على طلبك الجاي اللي فيه رسوم توصيل`
+            : '🎁 خصم ملفك الشخصي: تم استخدامه ✓'}
+        </div>
+      )}
 
       <div className="mt-5 bg-sky-50 rounded-3xl p-4 text-sm text-slate-600 flex flex-wrap items-center gap-2 justify-between">
         {mySub ? (

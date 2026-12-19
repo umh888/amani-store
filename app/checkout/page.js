@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useStore, storeContact, waLink } from '../../lib/store';
+import { useStore, storeContact, waLink, normalizePhone } from '../../lib/store';
 
 // ضغط صورة الإيصال قبل الحفظ (حتى لا تثقل التخزين المحلي)
 function fileToDataUrl(file) {
@@ -28,7 +28,7 @@ function fileToDataUrl(file) {
 }
 
 export default function CheckoutPage() {
-  const { cart, cartTotal, settings, validateDiscount, placeOrder, showToast } = useStore();
+  const { cart, cartTotal, settings, validateDiscount, placeOrder, showToast, orders, user, findCustomerByPhone, markProfileRewardUsed } = useStore();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [area, setArea] = useState('');
@@ -58,7 +58,23 @@ export default function CheckoutPage() {
     if (!applied) return 0;
     return applied.type === 'percent' ? Math.round(cartTotal * applied.value / 100) : Math.min(applied.value, cartTotal);
   }, [applied, cartTotal]);
-  const total = cartTotal + deliveryFee - discount;
+
+  // زبون سابق؟ تنبيه فوري بمجرد كتابة جوال له طلبات سابقة (حتى بدون ملف شخصي)
+  const normPhone = normalizePhone(phone);
+  const phoneOrders = useMemo(() => (normPhone.length >= 7 ? orders.filter((o) => normalizePhone(o.phone) === normPhone) : []), [orders, normPhone]);
+  const custRecord = normPhone.length >= 7 ? findCustomerByPhone(phone) : null;
+  const isReturning = phoneOrders.length > 0;
+  const returnPoints = custRecord
+    ? (custRecord.points || 0)
+    : phoneOrders.filter((o) => o.status === 'delivered').length * (settings.pointsPerOrder || 10);
+
+  // مكافأة الملف الشخصي: خصم لمرة واحدة من التوصيل (افتراضياً ₪1)؛
+  // تُستهلك فقط إن خفّضت التوصيل فعلاً، وإن كانت رسوم التوصيل 0 تبقى محفوظة لطلب لاحق
+  const rewardAmount = settings.profileReward ?? 1;
+  const rewardAvailable = !!user && user.profileRewardUsed === false;
+  const profileDiscount = rewardAvailable && deliveryFee > 0 ? Math.min(rewardAmount, deliveryFee) : 0;
+  const deliveryShown = deliveryFee - profileDiscount;
+  const total = cartTotal + deliveryShown - discount;
 
   const applyCode = () => {
     const c = validateDiscount(code);
@@ -91,17 +107,20 @@ export default function CheckoutPage() {
     setBusy(true);
     const order = await placeOrder({
       items: cart.map((i) => ({ productId: i.productId, name: i.name, price: i.price, qty: i.qty, variant: i.variant || '' })),
-      subtotal: cartTotal, deliveryFee, discount, total,
+      subtotal: cartTotal, deliveryFee, discount, total, profileDiscount,
       name: name.trim(), phone: phone.trim(), area: areaObj.name, address: address.trim(), notes: notes.trim(),
       paymentMethod, receipt, transferName: useAlt ? transferName.trim() : '', transferAmount: useAlt ? Number(transferAmount) : null,
       discountCode: applied ? applied.code : ''
     });
+    if (profileDiscount > 0) markProfileRewardUsed();
     setBusy(false);
     setDone(order);
   };
 
   if (done) {
     const contact = storeContact(settings);
+    const doneCust = findCustomerByPhone(done.phone);
+    const donePoints = doneCust ? (doneCust.points || 0) : 0;
     const shareOrder = async () => {
       const url = `${typeof window !== 'undefined' ? window.location.origin : ''}/track?num=${done.number}`;
       const text = `طلبي من متجر الأماني كوزماتك — رقم الطلب ${done.number} — الإجمالي ₪${done.total}`;
@@ -123,6 +142,16 @@ export default function CheckoutPage() {
           <div className="text-3xl font-black text-sky-600 tracking-wider" dir="ltr">{done.number}</div>
           <div className="text-sm text-slate-500 mt-1">الإجمالي: ₪{done.total} — {done.paymentMethod === 'bank' ? 'بنك فلسطين' : 'محفظة PalPay'}</div>
         </div>
+        <div className="mt-4 bg-amber-50 border border-amber-100 rounded-3xl p-4 text-sm font-bold text-amber-700">
+          {donePoints > 0
+            ? `⭐ عندك ${donePoints} نقطة ولاء من طلباتك السابقة — كل نقطة = ₪${settings.pointsValue}`
+            : `🌸 هاد أول طلب إلك معنا — بتوصلك ${settings.pointsPerOrder} نقطة بس يتم التوصيل`}
+        </div>
+        {done.profileDiscount > 0 && (
+          <div className="mt-3 bg-emerald-50 border border-emerald-100 rounded-3xl p-4 text-sm font-bold text-emerald-700">
+            🎁 تم استخدام خصم ملفك الشخصي (₪{done.profileDiscount} من التوصيل) على هاد الطلب
+          </div>
+        )}
         <div className="flex flex-wrap gap-2 justify-center mt-6">
           <Link href={`/track?num=${done.number}`} className="bg-sky-500 hover:bg-sky-600 text-white font-bold px-6 py-3 rounded-full">تتبعي طلبك</Link>
           <a href={waLink(contact.whatsapp, `هلا 🌸 أنا ${done.name} — طلبي رقم ${done.number} — الإجمالي ₪${done.total}`)} target="_blank" rel="noreferrer" className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-6 py-3 rounded-full">💬 واتساب المتجر</a>
@@ -156,6 +185,13 @@ export default function CheckoutPage() {
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="الاسم الكامل *" className={inputCls} />
             <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="رقم الجوال * — مثال 0599123456" dir="ltr" className={inputCls + ' text-right'} />
           </div>
+          {isReturning && (
+            <div className="mt-3 bg-pink-50 border border-pink-100 rounded-2xl p-3 text-sm font-bold text-pink-700">
+              {returnPoints > 0
+                ? `أهلاً بعودتك! 🌸 أنت زبون سابق — عندك ${returnPoints} نقطة من طلباتك السابقة`
+                : `أهلاً بعودتك! 🌸 أنت زبون سابق — لسا ما عندك نقاط، بتوصلك ${settings.pointsPerOrder} نقطة مع كل طلب مكتمل`}
+            </div>
+          )}
         </section>
 
         {/* عنوان التوصيل */}
@@ -236,8 +272,10 @@ export default function CheckoutPage() {
           {applied && <div className="text-sm text-emerald-600 font-bold mt-2">✓ تم تطبيق كود {applied.code} — خصم {applied.type === 'percent' ? `${applied.value}%` : `₪${applied.value}`}</div>}
           <div className="mt-3 space-y-1.5 text-sm">
             <div className="flex justify-between text-slate-500"><span>المجموع الفرعي</span><span>₪{cartTotal}</span></div>
-            <div className="flex justify-between text-slate-500"><span>رسوم التوصيل</span><span>{area ? (feeKnown ? `₪${deliveryFee}` : 'تُحدد لاحقاً') : 'اختاري المنطقة'}</span></div>
+            <div className="flex justify-between text-slate-500"><span>رسوم التوصيل</span><span>{area ? (feeKnown ? (profileDiscount > 0 ? <><s className="text-slate-300">₪{deliveryFee}</s> ₪{deliveryShown}</> : `₪${deliveryFee}`) : 'تُحدد لاحقاً') : 'اختاري المنطقة'}</span></div>
             {discount > 0 && <div className="flex justify-between text-emerald-600 font-bold"><span>الخصم</span><span>− ₪{discount}</span></div>}
+            {profileDiscount > 0 && <div className="flex justify-between text-emerald-600 font-bold"><span>خصم ملف شخصي 🎁</span><span>− ₪{profileDiscount}</span></div>}
+            {rewardAvailable && profileDiscount === 0 && <div className="text-xs text-amber-600 font-bold">🎁 خصم ملفك الشخصي (₪{rewardAmount} من التوصيل) محفوظ — بيتطبق على أول طلب فيه رسوم توصيل</div>}
             <div className="flex justify-between font-black text-lg text-slate-700 border-t border-sky-100 pt-2"><span>الإجمالي</span><span className="text-sky-600">₪{total}</span></div>
           </div>
           <button type="submit" disabled={busy} className="w-full mt-4 bg-sky-500 hover:bg-sky-600 disabled:bg-sky-300 text-white font-bold py-4 rounded-full text-lg">

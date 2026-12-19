@@ -2,12 +2,12 @@
 
 import { useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useStore, ORDER_STATUSES, orderDeliveryCharge, orderDisplayTotal } from '../../lib/store';
+import { useStore, ORDER_STATUSES, orderDeliveryCharge, orderDisplayTotal, normalizePhone } from '../../lib/store';
 
 const STATUS_FLOW = ['new', 'preparing', 'out_for_delivery', 'delivered'];
 
 function TrackInner() {
-  const { findOrder } = useStore();
+  const { findOrder, orders, settings, findCustomerByPhone } = useStore();
   const params = useSearchParams();
   const [num, setNum] = useState(params.get('num') || '');
   const [order, setOrder] = useState(null);
@@ -22,6 +22,12 @@ function TrackInner() {
 
   const statusName = (id) => (ORDER_STATUSES.find((s) => s.id === id) || {}).name || id;
   const stepIdx = order ? STATUS_FLOW.indexOf(order.status) : -1;
+
+  // نقاط الزبون حسب جوال الطلب — حتى بدون ملف شخصي
+  const trackCust = order ? findCustomerByPhone(order.phone) : null;
+  const trackPoints = trackCust ? (trackCust.points || 0) : 0;
+  const trackOrdersCount = trackCust?.ordersCount
+    ?? (order ? orders.filter((o) => normalizePhone(o.phone) === normalizePhone(order.phone)).length : 0);
 
   return (
     <div className="max-w-xl mx-auto px-4 pt-8">
@@ -78,6 +84,12 @@ function TrackInner() {
             <p className="mt-4 text-sm text-red-500 font-bold">هذا الطلب ملغي — تواصلي معنا على واتساب إذا كان فيه خطأ.</p>
           )}
 
+          <div className="mt-4 bg-amber-50 border border-amber-100 rounded-2xl p-3 text-sm font-bold text-amber-700 text-center">
+            {trackPoints > 0
+              ? `⭐ عندك ${trackPoints} نقطة ولاء من طلباتك السابقة — كل نقطة = ₪${settings.pointsValue} خصم`
+              : `🌸 هاد ${trackOrdersCount <= 1 ? 'أول طلب إلك معنا' : 'طلب إلك معنا'} — بتوصلك ${settings.pointsPerOrder} نقطة بس يتم التوصيل`}
+          </div>
+
           <div className="mt-5 border-t border-sky-50 pt-4 text-sm space-y-1.5">
             <div className="flex justify-between"><span className="text-slate-400">الاسم</span><span className="font-bold text-slate-700">{order.name}</span></div>
             <div className="flex justify-between"><span className="text-slate-400">المنطقة</span><span className="font-bold text-slate-700">{order.area}</span></div>
@@ -96,6 +108,7 @@ function TrackInner() {
             <div className="flex justify-between text-slate-500"><span>المجموع الفرعي</span><span>₪{order.subtotal}</span></div>
             <div className="flex justify-between text-slate-500"><span>رسوم التوصيل</span><span>{orderDeliveryCharge(order) > 0 ? `₪${orderDeliveryCharge(order)}` : 'تُحدد لاحقاً'}</span></div>
             {order.discount ? <div className="flex justify-between text-emerald-600 font-bold"><span>الخصم</span><span>− ₪{order.discount}</span></div> : null}
+            {order.profileDiscount ? <div className="flex justify-between text-emerald-600 font-bold"><span>خصم ملف شخصي 🎁</span><span>− ₪{order.profileDiscount}</span></div> : null}
             <div className="flex justify-between font-black text-slate-700 border-t border-sky-50 pt-2"><span>الإجمالي</span><span className="text-sky-600">₪{orderDisplayTotal(order)}</span></div>
           </div>
         </div>

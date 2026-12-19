@@ -55,6 +55,8 @@ create table if not exists customers (
   phone text,
   points int default 0,
   orders_count int default 0,
+  has_profile boolean default false,
+  profile_reward_used boolean default false,
   created_at timestamptz default now()
 );
 
@@ -77,9 +79,11 @@ create table if not exists orders (
   delivery_phone text default '',
   shipping_cost numeric,
   discount numeric default 0,
+  profile_discount numeric default 0,
   total numeric not null default 0,
   customer_name text not null,
   customer_phone text not null,
+  customer_email text default '',
   area text,
   address text,
   notes text default '',
@@ -304,7 +308,7 @@ insert into products (id, name, brand, category_id, price, old_price, stock, des
 insert into products (id, name, brand, category_id, price, old_price, stock, description, image_url, images, variants, is_new, featured, likes) values ('mxhctnt9lrkv', 'عطر ابراهيم القرشي الرجالي', 'ابراهيم القرشي', 'perfumes', 350, null, 6, '', '', '[]'::jsonb, '[]'::jsonb, false, false, 0) on conflict (id) do update set name = excluded.name, price = excluded.price, stock = excluded.stock, category_id = excluded.category_id;
 insert into products (id, name, brand, category_id, price, old_price, stock, description, image_url, images, variants, is_new, featured, likes) values ('mxlqo9cq5gv4', 'روج خشبي', '', 'makeup', 30, null, 18, '', '', '[]'::jsonb, '[{"name": "اللون", "options": ["د(001)", "د(002)", "د(004)", "د(005)", "د(006)", "د(007)", "د(010)", "د(012)"]}]'::jsonb, false, false, 0) on conflict (id) do update set name = excluded.name, price = excluded.price, stock = excluded.stock, category_id = excluded.category_id;
 
-insert into settings (id, data) values (1, '{"storeName": "متجر الأماني كوزماتك", "slogan": "جمالك.. بتفاصيلك", "whatsapp": "0599123456", "instagram": "amani_cosmetics", "phone": "", "heroTitle": "كل تفصيلة بتحبّيها... صارت أقرب إلكِ.", "heroSubtitle": "مستحضرات تجميل وعناية مختارة بعناية لتكمّل جمالك وأناقتك كل يوم.", "aboutText": "متجر الأماني كوزماتك — لمسات مختارة بعناية لتكمّل جمالك وأناقتك كل يوم. نوصل طلبك لباب البيت في كل مناطق قطاع غزة.", "privacyText": "نحترم خصوصيتك: نستخدم اسمك ورقم جوالك وعنوانك فقط لتجهيز طلبك وتوصيله، ولا نشارك بياناتك مع أي طرف ثالث.", "bankAccount": "", "palpayWallet": "", "deliveryAreas": [{"id": "gaza", "name": "غزة", "fee": null}, {"id": "north", "name": "الشمال", "fee": null}, {"id": "middle", "name": "الوسطى", "fee": null}, {"id": "khan", "name": "خانيونس", "fee": null}, {"id": "rafah", "name": "رفح", "fee": null}], "pointsPerOrder": 10, "pointsValue": 1}'::jsonb) on conflict (id) do update set data = excluded.data;
+insert into settings (id, data) values (1, '{"storeName": "متجر الأماني كوزماتك", "slogan": "جمالك.. بتفاصيلك", "whatsapp": "0599123456", "instagram": "amani_cosmetics", "phone": "", "heroTitle": "كل تفصيلة بتحبّيها... صارت أقرب إلكِ.", "heroSubtitle": "مستحضرات تجميل وعناية مختارة بعناية لتكمّل جمالك وأناقتك كل يوم.", "aboutText": "متجر الأماني كوزماتك — لمسات مختارة بعناية لتكمّل جمالك وأناقتك كل يوم. نوصل طلبك لباب البيت في كل مناطق قطاع غزة.", "privacyText": "نحترم خصوصيتك: نستخدم اسمك ورقم جوالك وعنوانك فقط لتجهيز طلبك وتوصيله، ولا نشارك بياناتك مع أي طرف ثالث.", "bankAccount": "", "palpayWallet": "", "deliveryAreas": [{"id": "gaza", "name": "غزة", "fee": null}, {"id": "north", "name": "الشمال", "fee": null}, {"id": "middle", "name": "الوسطى", "fee": null}, {"id": "khan", "name": "خانيونس", "fee": null}, {"id": "rafah", "name": "رفح", "fee": null}], "pointsPerOrder": 10, "pointsValue": 1, "profileReward": 1}'::jsonb) on conflict (id) do update set data = excluded.data;
 insert into secret_room (id, code, title, description, offers, active) values (1, 'AMANI', 'عروض الغرفة السرية 🤫', 'عروض مخفية خاصة بمتابعاتنا — الكود يُنشر في ستوري الإنستغرام.', '[{"id": "sr1", "text": "خصم 15% على كل منتجات المكياج — أدخلي كود AMANI10 عند الدفع", "active": true}]'::jsonb, true) on conflict (id) do update set code = excluded.code, title = excluded.title, description = excluded.description, offers = excluded.offers, active = excluded.active;
 insert into discount_codes (id, code, type, value, expires_at, used_count, active) values ('dc1', 'AMANI10', 'percent', 10, null, 0, true) on conflict (id) do update set code = excluded.code, type = excluded.type, value = excluded.value, active = excluded.active;
 

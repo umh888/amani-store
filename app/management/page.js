@@ -397,8 +397,8 @@ export default function AdminPage() {
     return (
       <div className="bg-white rounded-3xl border border-sky-100 p-5 shadow-sm">
         <h2 className="font-black text-slate-700 text-lg">الزبائن ونقاط الولاء ⭐</h2>
-        <p className="text-xs text-slate-400 mt-1">النقاط تُضاف تلقائياً ({settings.pointsPerOrder} نقطة) مع كل طلب مكتمل لحساب مسجّل، ويمكنك إضافتها أو خصمها يدوياً هنا. كل نقطة = ₪{settings.pointsValue} خصم.</p>
-        {customers.length === 0 && <p className="text-slate-400 text-sm mt-4">لا توجد زبائن مسجلات بعد — تظهر الزبونة هنا بعد أول طلب من حساب مسجّل.</p>}
+        <p className="text-xs text-slate-400 mt-1">الزبائن يظهرون هنا تلقائياً من رقم الجوال — حتى بدون ملف شخصي. النقاط تُضاف تلقائياً ({settings.pointsPerOrder} نقطة) مع كل طلب مكتمل، ويمكنك إضافتها أو خصمها يدوياً هنا. كل نقطة = ₪{settings.pointsValue} خصم.</p>
+        {customers.length === 0 && <p className="text-slate-400 text-sm mt-4">لا توجد زبائن بعد — تظهر الزبونة هنا بعد أول طلب برقم جوالها، حتى بدون ملف شخصي.</p>}
         <div className="mt-4 space-y-2">
           {customers.map((c) => (
             <div key={c.id} className="flex flex-wrap items-center gap-3 bg-sky-50/60 rounded-2xl px-4 py-3 text-sm">
@@ -407,6 +407,8 @@ export default function AdminPage() {
               {c.phone && <span className="text-slate-400" dir="ltr">{c.phone}</span>}
               <span className="text-slate-500">{c.ordersCount || 0} طلب</span>
               <span className="font-black text-amber-600">⭐ {c.points || 0} نقطة</span>
+              {c.hasProfile && c.profileRewardUsed === false && <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">🎁 خصم ملف متاح</span>}
+              {!c.hasProfile && <span className="text-xs font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">بدون ملف شخصي</span>}
               <span className="mr-auto flex items-center gap-1">
                 <input value={delta[c.id] || ''} onChange={(e) => setDelta({ ...delta, [c.id]: e.target.value })} type="number" placeholder="±" className="w-16 px-2 py-1.5 rounded-xl border border-sky-200 text-center text-sm" />
                 <button onClick={() => { const d = Number(delta[c.id] || 0); if (d) adjust(c, d); }} className={btnGhost}>تطبيق</button>
@@ -661,6 +663,8 @@ export default function AdminPage() {
             <input value={local.pointsPerOrder} onChange={(e) => setLocal({ ...local, pointsPerOrder: Number(e.target.value) || 0 })} type="number" min="0" className={inputCls + ' mt-1'} /></div>
           <div><label className="text-sm font-bold text-slate-600">قيمة النقطة بالشيكل</label>
             <input value={local.pointsValue} onChange={(e) => setLocal({ ...local, pointsValue: Number(e.target.value) || 0 })} type="number" min="0" className={inputCls + ' mt-1'} /></div>
+          <div><label className="text-sm font-bold text-slate-600">خصم إنشاء الملف الشخصي من التوصيل (₪ — لمرة واحدة)</label>
+            <input value={local.profileReward ?? 1} onChange={(e) => setLocal({ ...local, profileReward: Number(e.target.value) || 0 })} type="number" min="0" className={inputCls + ' mt-1'} /></div>
         </div>
 
         <h3 className="font-black text-slate-700 mt-6 mb-2">🚚 مناطق التوصيل وأسعارها</h3>
@@ -857,7 +861,7 @@ function OrdersSection() {
                   <div>
                     <b className="text-slate-700">المنتجات:</b>
                     {o.items.map((i, idx) => <p key={idx} className="text-slate-500 py-0.5">{i.name}{i.variant ? ` (${i.variant})` : ''} × {i.qty} — ₪{i.price * i.qty}</p>)}
-                    <p className="font-bold text-slate-700 mt-1">المجموع الفرعي ₪{o.subtotal} • التوصيل ₪{orderDeliveryCharge(o)}{o.discount ? ` • خصم ₪${o.discount}` : ''} • <span className="text-sky-600">الإجمالي ₪{orderDisplayTotal(o)}</span></p>
+                    <p className="font-bold text-slate-700 mt-1">المجموع الفرعي ₪{o.subtotal} • التوصيل ₪{Math.max(0, orderDeliveryCharge(o) - (o.profileDiscount || 0))}{o.profileDiscount ? ` (خصم ملف شخصي −₪${o.profileDiscount})` : ''}{o.discount ? ` • خصم ₪${o.discount}` : ''} • <span className="text-sky-600">الإجمالي ₪{orderDisplayTotal(o)}</span></p>
                   </div>
                 </div>
                 {/* التحقق من الدفع */}
